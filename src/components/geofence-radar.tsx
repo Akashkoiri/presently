@@ -1,7 +1,11 @@
 "use client";
 
+import { useState } from "react";
+import { Map, Radar } from "lucide-react";
+import { GeofenceMap } from "@/components/geofence-map";
 import type { GeofenceOffice, GeoPoint, GeoValidationResult } from "@/lib/types";
 import { formatCoord, formatDistance } from "@/lib/geo";
+import { cn } from "@/lib/utils";
 
 interface GeofenceRadarProps {
   office: GeofenceOffice | null;
@@ -18,6 +22,7 @@ export function GeofenceRadar({
   source,
   compact = false,
 }: GeofenceRadarProps) {
+  const [viewMode, setViewMode] = useState<"map" | "radar">("map");
   const size = compact ? 140 : 340;
   const cx = size / 2;
   const cy = size / 2;
@@ -121,10 +126,10 @@ export function GeofenceRadar({
   return (
     <div className="border border-border bg-card flex flex-col h-full">
       {/* Instrument header */}
-      <div className="px-4 py-2.5 border-b border-border flex items-center justify-between gap-2 bg-muted/40">
+      <div className="px-4 py-2 border-b border-border flex items-center justify-between gap-2 bg-muted/40">
         <div className="flex items-center gap-2 min-w-0">
           <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
-            Geofence plot
+            {viewMode === "map" ? "Geofence map" : "Geofence plot"}
           </span>
           {office && (
             <span className="font-mono text-[11px] text-foreground border border-border bg-card px-1.5 py-0.5">
@@ -132,13 +137,59 @@ export function GeofenceRadar({
             </span>
           )}
         </div>
-        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-          r = {office ? formatDistance(office.radiusMeters) : "—"}
-        </span>
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="hidden sm:inline font-mono text-[11px] text-muted-foreground tabular-nums">
+            r = {office ? formatDistance(office.radiusMeters) : "—"}
+          </span>
+          <div
+            role="tablist"
+            aria-label="Visualization mode"
+            className="inline-flex border border-border bg-background"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "map"}
+              onClick={() => setViewMode("map")}
+              className={cn(
+                "inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono transition-colors",
+                viewMode === "map"
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Map className="size-3" />
+              Map
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "radar"}
+              onClick={() => setViewMode("radar")}
+              className={cn(
+                "inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono transition-colors border-l border-border",
+                viewMode === "radar"
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Radar className="size-3" />
+              Radar
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* SVG coordinate plane */}
-      <div className="radar-grid-bg relative flex flex-1 items-center justify-center p-4 sm:p-6 min-h-[340px]">
+      {viewMode === "map" ? (
+        <GeofenceMap
+          office={office}
+          point={point}
+          validation={validation}
+          source={source}
+        />
+      ) : (
+        /* SVG coordinate plane */
+        <div className="radar-grid-bg relative flex flex-1 items-center justify-center p-4 sm:p-6 min-h-[340px]">
         {/* Corner telemetry labels */}
         <span className="absolute top-2.5 left-3 font-mono text-[10px] text-muted-foreground uppercase tracking-wider">
           N ↑ 000°
@@ -319,6 +370,7 @@ export function GeofenceRadar({
           </span>
         </div>
       </div>
+      )}
 
       {/* Coordinate telemetry footer */}
       <div className="grid grid-cols-2 divide-x divide-border border-t border-border bg-muted/20 text-[11px] font-mono">
