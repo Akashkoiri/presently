@@ -1,0 +1,348 @@
+"use client";
+
+import type { GeofenceOffice, GeoPoint, GeoValidationResult } from "@/lib/types";
+import { formatCoord, formatDistance } from "@/lib/geo";
+
+interface GeofenceRadarProps {
+  office: GeofenceOffice | null;
+  point: GeoPoint | null;
+  validation: GeoValidationResult | null;
+  source: "gps" | "simulated" | null;
+  compact?: boolean;
+}
+
+export function GeofenceRadar({
+  office,
+  point,
+  validation,
+  source,
+  compact = false,
+}: GeofenceRadarProps) {
+  const size = compact ? 140 : 340;
+  const cx = size / 2;
+  const cy = size / 2;
+  const maxPlotRadius = compact ? 52 : 124;
+
+  // Determine meter-to-pixel scale so both the fence and the user dot stay visible
+  const fenceMeters = office?.radiusMeters ?? 150;
+  const userDistance = validation?.distanceMeters ?? 0;
+  const viewMeters = Math.max(fenceMeters * 1.65, userDistance * 1.25);
+  const scale = maxPlotRadius / viewMeters;
+
+  const fencePx = Math.max(14, fenceMeters * scale);
+
+  let userX = cx;
+  let userY = cy;
+  let accuracyPx = 0;
+
+  if (point && validation) {
+    const bearingRad = ((validation.bearingDeg - 90) * Math.PI) / 180;
+    const distPx = Math.min(maxPlotRadius, validation.distanceMeters * scale);
+    userX = cx + Math.cos(bearingRad) * distPx;
+    userY = cy + Math.sin(bearingRad) * distPx;
+    accuracyPx = Math.min(
+      maxPlotRadius * 0.48,
+      Math.max(5, point.accuracyMeters * scale)
+    );
+  }
+
+  const statusColor =
+    validation?.status === "verified"
+      ? "#047857" // emerald-700
+      : validation?.status === "rejected"
+        ? "#b91c1c" // red-700
+        : validation?.status === "low_accuracy"
+          ? "#b45309" // amber-700
+          : "#52525b";
+
+  const statusFill =
+    validation?.status === "verified"
+      ? "rgba(5, 150, 105, 0.08)"
+      : validation?.status === "rejected"
+        ? "rgba(185, 28, 28, 0.05)"
+        : "rgba(113, 113, 122, 0.06)";
+
+  // Scale bar rounded value
+  const scaleBarMeters = Math.round((viewMeters * 0.45) / 10) * 10 || 10;
+  const scaleBarPx = scaleBarMeters * scale;
+
+  if (compact) {
+    return (
+      <div className="radar-grid-bg border border-border flex items-center justify-center shrink-0 size-[104px] relative overflow-hidden">
+        <svg
+          width={104}
+          height={104}
+          viewBox={`0 0 ${size} ${size}`}
+          role="img"
+          aria-label={
+            office ? `Geofence preview for ${office.name}` : "Geofence preview"
+          }
+        >
+          <line
+            x1={cx}
+            y1={8}
+            x2={cx}
+            y2={size - 8}
+            stroke="#d4d4d8"
+            strokeWidth={1}
+          />
+          <line
+            x1={8}
+            y1={cy}
+            x2={size - 8}
+            y2={cy}
+            stroke="#d4d4d8"
+            strokeWidth={1}
+          />
+          <circle
+            cx={cx}
+            cy={cy}
+            r={fencePx}
+            fill="rgba(5, 150, 105, 0.08)"
+            stroke="#047857"
+            strokeWidth={1.5}
+            strokeDasharray="4 3"
+          />
+          <rect
+            x={cx - 4}
+            y={cy - 4}
+            width={8}
+            height={8}
+            fill="#18181b"
+          />
+        </svg>
+        <span className="absolute bottom-1 right-1.5 font-mono text-[9px] text-muted-foreground tabular-nums">
+          {fenceMeters}m
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border border-border bg-card flex flex-col h-full">
+      {/* Instrument header */}
+      <div className="px-4 py-2.5 border-b border-border flex items-center justify-between gap-2 bg-muted/40">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+            Geofence plot
+          </span>
+          {office && (
+            <span className="font-mono text-[11px] text-foreground border border-border bg-card px-1.5 py-0.5">
+              {office.code}
+            </span>
+          )}
+        </div>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          r = {office ? formatDistance(office.radiusMeters) : "—"}
+        </span>
+      </div>
+
+      {/* SVG coordinate plane */}
+      <div className="radar-grid-bg relative flex flex-1 items-center justify-center p-4 sm:p-6 min-h-[340px]">
+        {/* Corner telemetry labels */}
+        <span className="absolute top-2.5 left-3 font-mono text-[10px] text-muted-foreground uppercase tracking-wider">
+          N ↑ 000°
+        </span>
+        <span className="absolute top-2.5 right-3 font-mono text-[10px] text-muted-foreground tabular-nums">
+          {source === "simulated"
+            ? "SIMULATED FIX"
+            : source === "gps"
+              ? "LIVE GPS FIX"
+              : "AWAITING FIX"}
+        </span>
+
+        <svg
+          width="100%"
+          height="100%"
+          viewBox={`0 0 ${size} ${size}`}
+          className="max-w-[340px] max-h-[340px] overflow-visible"
+          role="img"
+          aria-label={
+            office
+              ? `Coordinate map showing ${office.name} geofence with ${office.radiusMeters} meter radius`
+              : "Coordinate geofence map"
+          }
+        >
+          {/* Reference axis crosshairs */}
+          <line
+            x1={cx}
+            y1={16}
+            x2={cx}
+            y2={size - 16}
+            stroke="#d4d4d8"
+            strokeWidth={1}
+          />
+          <line
+            x1={16}
+            y1={cy}
+            x2={size - 16}
+            y2={cy}
+            stroke="#d4d4d8"
+            strokeWidth={1}
+          />
+
+          {/* Outer reference ring */}
+          <circle
+            cx={cx}
+            cy={cy}
+            r={maxPlotRadius}
+            fill="none"
+            stroke="#e4e4e7"
+            strokeWidth={1}
+          />
+          <circle
+            cx={cx}
+            cy={cy}
+            r={maxPlotRadius * 0.5}
+            fill="none"
+            stroke="#e4e4e7"
+            strokeWidth={1}
+            strokeDasharray="2 4"
+          />
+
+          {/* Active geofence boundary */}
+          <circle
+            cx={cx}
+            cy={cy}
+            r={fencePx}
+            fill={statusFill}
+            stroke={statusColor}
+            strokeWidth={1.5}
+            strokeDasharray="5 3"
+          />
+
+          {/* Fence perimeter label */}
+          <text
+            x={cx}
+            y={Math.max(24, cy - fencePx - 7)}
+            textAnchor="middle"
+            className="font-mono fill-zinc-600"
+            fontSize="10"
+          >
+            {formatDistance(fenceMeters)} boundary
+          </text>
+
+          {/* Distance vector line */}
+          {point && validation && (
+            <>
+              <line
+                x1={cx}
+                y1={cy}
+                x2={userX}
+                y2={userY}
+                stroke={statusColor}
+                strokeWidth={1.25}
+                strokeDasharray="3 3"
+              />
+              {/* Accuracy halo */}
+              <circle
+                cx={userX}
+                cy={userY}
+                r={accuracyPx}
+                fill={statusColor}
+                fillOpacity={0.12}
+                stroke={statusColor}
+                strokeOpacity={0.35}
+                strokeWidth={1}
+              />
+              {/* User position point */}
+              <circle
+                cx={userX}
+                cy={userY}
+                r={5}
+                fill={statusColor}
+                stroke="#ffffff"
+                strokeWidth={2}
+              />
+              {/* User label pill */}
+              <g
+                transform={`translate(${
+                  userX > cx + 40 ? userX - 66 : userX + 10
+                }, ${userY > cy + 40 ? userY - 22 : userY + 10})`}
+              >
+                <rect
+                  x={0}
+                  y={-11}
+                  width={58}
+                  height={16}
+                  fill="#18181b"
+                  opacity={0.92}
+                />
+                <text
+                  x={29}
+                  y={0}
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  fontSize="9.5"
+                  className="font-mono"
+                >
+                  {formatDistance(validation.distanceMeters)}
+                </text>
+              </g>
+            </>
+          )}
+
+          {/* Office center marker (crisp square architectural pin) */}
+          <rect
+            x={cx - 5}
+            y={cy - 5}
+            width={10}
+            height={10}
+            fill="#18181b"
+            stroke="#ffffff"
+            strokeWidth={1.5}
+          />
+        </svg>
+
+        {/* Scale bar */}
+        <div className="absolute bottom-2.5 left-3 flex flex-col gap-0.5">
+          <div
+            className="h-1.5 border-x border-b border-zinc-500"
+            style={{ width: `${Math.max(36, Math.min(110, scaleBarPx))}px` }}
+          />
+          <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+            {formatDistance(scaleBarMeters)}
+          </span>
+        </div>
+
+        {/* Legend */}
+        <div className="absolute bottom-2.5 right-3 flex items-center gap-3 text-[10px] font-mono text-muted-foreground">
+          <span className="flex items-center gap-1">
+            <span className="size-2 bg-foreground inline-block" /> Office
+          </span>
+          <span className="flex items-center gap-1">
+            <span
+              className="size-2 inline-block"
+              style={{ backgroundColor: statusColor }}
+            />
+            You
+          </span>
+        </div>
+      </div>
+
+      {/* Coordinate telemetry footer */}
+      <div className="grid grid-cols-2 divide-x divide-border border-t border-border bg-muted/20 text-[11px] font-mono">
+        <div className="px-3.5 py-2.5">
+          <span className="block text-[10px] uppercase tracking-wider text-muted-foreground mb-0.5">
+            Office origin
+          </span>
+          <span className="text-foreground tabular-nums">
+            {office
+              ? `${formatCoord(office.lat, "lat")}, ${formatCoord(office.lng, "lng")}`
+              : "—"}
+          </span>
+        </div>
+        <div className="px-3.5 py-2.5">
+          <span className="block text-[10px] uppercase tracking-wider text-muted-foreground mb-0.5">
+            Your fix
+          </span>
+          <span className="text-foreground tabular-nums">
+            {point
+              ? `${formatCoord(point.lat, "lat")}, ${formatCoord(point.lng, "lng")}`
+              : "Not captured"}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
