@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Map, Radar } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { GeofenceMap } from "@/components/geofence-map";
 import type { GeofenceOffice, GeoPoint, GeoValidationResult } from "@/lib/types";
-import { formatCoord, formatDistance } from "@/lib/geo";
+import { formatCoord, formatDistance, offsetCoordinate } from "@/lib/geo";
 import { cn } from "@/lib/utils";
 
 interface GeofenceRadarProps {
@@ -13,6 +14,8 @@ interface GeofenceRadarProps {
   validation: GeoValidationResult | null;
   source: "gps" | "simulated" | null;
   compact?: boolean;
+  interactive?: boolean;
+  onPointChange?: (next: GeoPoint) => void;
 }
 
 export function GeofenceRadar({
@@ -21,8 +24,12 @@ export function GeofenceRadar({
   validation,
   source,
   compact = false,
+  interactive = false,
+  onPointChange,
 }: GeofenceRadarProps) {
   const [viewMode, setViewMode] = useState<"map" | "radar">("map");
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const draggingRef = useRef(false);
   const size = compact ? 140 : 340;
   const cx = size / 2;
   const cy = size / 2;
@@ -123,6 +130,37 @@ export function GeofenceRadar({
     );
   }
 
+  const updatePointFromSvgEvent = (
+    event: React.PointerEvent<SVGSVGElement>
+  ) => {
+    if (!interactive || !onPointChange || !office || !svgRef.current) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    const svgX = ((event.clientX - rect.left) / rect.width) * size;
+    const svgY = ((event.clientY - rect.top) / rect.height) * size;
+    const dx = svgX - cx;
+    const dy = svgY - cy;
+    const distPx = Math.hypot(dx, dy);
+    const distanceMeters = Math.min(viewMeters, Math.max(0, distPx / scale));
+    const bearingDeg = ((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 360) % 360;
+    const coords = offsetCoordinate(
+      office.lat,
+      office.lng,
+      distanceMeters,
+      bearingDeg
+    );
+    const accuracyMeters = Math.min(
+      point?.accuracyMeters ?? 9,
+      office.maxAccuracyMeters
+    );
+    onPointChange({
+      lat: coords.lat,
+      lng: coords.lng,
+      accuracyMeters: Math.max(5, Math.round(accuracyMeters)),
+    });
+  };
+
   return (
     <div className="border border-border bg-card flex flex-col h-full">
       {/* Instrument header */}
@@ -146,36 +184,40 @@ export function GeofenceRadar({
             aria-label="Visualization mode"
             className="inline-flex border border-border bg-background"
           >
-            <button
+            <Button
               type="button"
               role="tab"
+              variant="ghost"
+              size="xs"
               aria-selected={viewMode === "map"}
               onClick={() => setViewMode("map")}
               className={cn(
-                "inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono transition-colors",
+                "px-2 py-1 text-[11px] font-mono transition-colors",
                 viewMode === "map"
-                  ? "bg-foreground text-background"
+                  ? "bg-foreground text-background hover:bg-foreground hover:text-background"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
               <Map className="size-3" />
               Map
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               role="tab"
+              variant="ghost"
+              size="xs"
               aria-selected={viewMode === "radar"}
               onClick={() => setViewMode("radar")}
               className={cn(
-                "inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono transition-colors border-l border-border",
+                "px-2 py-1 text-[11px] font-mono transition-colors border-l border-border",
                 viewMode === "radar"
-                  ? "bg-foreground text-background"
+                  ? "bg-foreground text-background hover:bg-foreground hover:text-background"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
               <Radar className="size-3" />
               Radar
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -186,6 +228,8 @@ export function GeofenceRadar({
           point={point}
           validation={validation}
           source={source}
+          interactive={interactive}
+          onPointChange={onPointChange}
         />
       ) : (
         /* SVG coordinate plane */
@@ -203,10 +247,30 @@ export function GeofenceRadar({
         </span>
 
         <svg
+          ref={svgRef}
           width="100%"
           height="100%"
           viewBox={`0 0 ${size} ${size}`}
-          className="max-w-[340px] max-h-[340px] overflow-visible"
+          className={cn(
+            "max-w-[340px] max-h-[340px] overflow-visible select-none",
+            interactive && "cursor-crosshair touch-none"
+          )}
+          onPointerDown={(e) => {
+            if (!interactive || !office) return;
+            draggingRef.current = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            updatePointFromSvgEvent(e);
+          }}
+          onPointerMove={(e) => {
+            if (!draggingRef.current) return;
+            updatePointFromSvgEvent(e);
+          }}
+          onPointerUp={() => {
+            draggingRef.current = false;
+          }}
+          onPointerCancel={() => {
+            draggingRef.current = false;
+          }}
           role="img"
           aria-label={
             office

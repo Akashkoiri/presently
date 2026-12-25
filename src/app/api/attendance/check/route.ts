@@ -1,30 +1,31 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { recordAttendanceCheck } from "@/lib/store";
+import { getOrganizationById } from "@/lib/orgs";
+import { dispatchWebhookEvent } from "@/lib/webhooks";
 import type { CheckType } from "@/lib/types";
-
-interface CheckRequestBody {
-  officeId: string;
-  type: CheckType;
-  lat: number;
-  lng: number;
-  accuracyMeters: number;
-  source?: "gps" | "simulated";
-  note?: string;
-}
 
 export async function POST(request: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
 
-  let body: CheckRequestBody;
+  let rawBody: unknown;
   try {
-    body = (await request.json()) as CheckRequestBody;
+    rawBody = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return NextResponse.json({ error: "Invalid JSON object." }, { status: 400 });
+  }
 
-  const { officeId, type, lat, lng, accuracyMeters, source = "gps", note } = body;
+  const body = rawBody as Record<string, unknown>;
+  const officeId = typeof body.officeId === "string" ? body.officeId.trim() : "";
+  const type = body.type as CheckType;
+  const lat = body.lat;
+  const lng = body.lng;
+  const accuracyMeters = body.accuracyMeters;
+  const source = body.source === "simulated" ? "simulated" : "gps";
 
   if (
     !officeId ||
@@ -39,7 +40,8 @@ export async function POST(request: NextRequest) {
     lng > 180 ||
     typeof accuracyMeters !== "number" ||
     !Number.isFinite(accuracyMeters) ||
-    accuracyMeters < 0
+    accuracyMeters < 0 ||
+    accuracyMeters > 50_000
   ) {
     return NextResponse.json(
       { error: "Valid officeId, type, coordinates, and accuracy are required." },
@@ -47,33 +49,62 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const cleanNote = typeof note === "string" ? note.trim().slice(0, 180) : undefined;
+  if (source === "simulated") {
+    const org = await getOrganizationById(auth.user.orgId);
+    if (org && !org.allowSimulatedGps) {
+      return NextResponse.json(
+        { error: "Simulated GPS check-ins are disabled by your workspace policy." },
+        { status: 403 }
+      );
+    }
+  }
 
   const result = await recordAttendanceCheck({
+    orgId: auth.user.orgId,
     employeeId: auth.user.id,
     officeId,
     type,
     lat,
     lng,
     accuracyMeters,
-    source: source === "simulated" ? "simulated" : "gps",
-    note: cleanNote || undefined,
+    source,
   });
 
   if (result.notFound) {
     return NextResponse.json({ error: "Selected office not found." }, { status: 404 });
   }
 
-  if (result.validation.status !== "verified") {
+  if (result.conflict) {
+    return NextResponse.json({ error: result.conflict }, { status: 409 });
+  }
+
+  if (!result.validation || result.validation.status !== "verified") {
     return NextResponse.json(
       {
         accepted: false,
-        error: result.validation.reason,
+        error: result.validation?.reason ?? "Geofence validation failed.",
         record: null,
         validation: result.validation,
       },
       { status: 422 }
     );
+  }
+
+  if (result.record) {
+    const event =
+      type === "check_in" ? "attendance.check_in" : "attendance.check_out";
+    const record = result.record;
+    after(async () => {
+      await dispatchWebhookEvent(auth.user.orgId, event, {
+        record,
+        employee: {
+          id: auth.user.id,
+          name: auth.user.name,
+          email: auth.user.email,
+          department: auth.user.department,
+        },
+      });
+    });
   }
 
   return NextResponse.json(

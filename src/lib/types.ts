@@ -2,7 +2,21 @@ export type CheckType = "check_in" | "check_out";
 
 export type VerificationStatus = "verified" | "rejected" | "low_accuracy";
 
+export type AttendanceSource = "gps" | "simulated" | "qr_kiosk";
+
 export type AppRole = "project_manager" | "developer";
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  timezone: string;
+  workdays: number[]; // 0=Sun..6=Sat
+  workdayHours: number;
+  allowSimulatedGps: boolean;
+  kioskEnabled: boolean;
+  createdAt: string;
+}
 
 export interface GeoPoint {
   lat: number;
@@ -12,6 +26,7 @@ export interface GeoPoint {
 
 export interface GeofenceOffice {
   id: string;
+  orgId: string;
   name: string;
   code: string;
   address: string;
@@ -19,12 +34,15 @@ export interface GeofenceOffice {
   lng: number;
   radiusMeters: number;
   maxAccuracyMeters: number;
+  timezone: string;
+  kioskSecret?: string;
   isDefault?: boolean;
   createdAt: string;
 }
 
 export interface AttendanceRecord {
   id: string;
+  orgId: string;
   employeeId: string;
   employeeName: string;
   employeeRole: string;
@@ -40,13 +58,13 @@ export interface AttendanceRecord {
     lat: number;
     lng: number;
   };
-  source: "gps" | "simulated";
-  note?: string;
+  source: AttendanceSource;
   reason?: string;
 }
 
 export interface TeamMember {
   id: string;
+  orgId: string;
   name: string;
   initials: string;
   role: string;
@@ -58,6 +76,36 @@ export interface TeamMember {
   lastCheckTime?: string;
   lastOfficeName?: string;
   lastDistanceMeters?: number;
+}
+
+export type WebhookEventType =
+  | "attendance.check_in"
+  | "attendance.check_out"
+  | "member.invited"
+  | "webhook.test";
+
+export interface WebhookConfig {
+  id: string;
+  orgId: string;
+  name: string;
+  url: string;
+  secretPreview: string;
+  events: WebhookEventType[];
+  active: boolean;
+  createdAt: string;
+}
+
+export interface WebhookDelivery {
+  id: string;
+  webhookId: string;
+  orgId: string;
+  event: string;
+  payload: Record<string, unknown>;
+  responseStatus: number | null;
+  responseBody: string | null;
+  success: boolean;
+  durationMs: number | null;
+  createdAt: string;
 }
 
 export interface GeoValidationResult {

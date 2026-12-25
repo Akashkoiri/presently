@@ -5,7 +5,23 @@ export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const next = searchParams.get("next");
-  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  let safeNext = "/";
+  if (
+    next &&
+    next.startsWith("/") &&
+    !next.startsWith("//") &&
+    !next.startsWith("/\\") &&
+    !/[\r\n]/.test(next)
+  ) {
+    try {
+      const resolved = new URL(next, origin);
+      if (resolved.origin === origin) {
+        safeNext = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+      }
+    } catch {
+      safeNext = "/";
+    }
+  }
 
   if (code) {
     const supabase = await createClient();

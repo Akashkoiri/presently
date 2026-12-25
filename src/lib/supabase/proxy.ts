@@ -1,13 +1,24 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth/callback"];
+const PUBLIC_PATHS = ["/login", "/auth/callback", "/offline"];
 const DEMO_SESSION_COOKIE = "presently_demo_member";
+const ALLOWED_DEMO_IDS = new Set(["emp-akash", "emp-meera"]);
+
+function isDemoAllowed(): boolean {
+  return (
+    process.env.NODE_ENV !== "production" ||
+    process.env.ALLOW_DEMO_LOGIN === "true"
+  );
+}
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
-  const hasDemoCookie = Boolean(request.cookies.get(DEMO_SESSION_COOKIE)?.value);
+  const demoCookieValue = request.cookies.get(DEMO_SESSION_COOKIE)?.value;
+  const hasDemoCookie =
+    isDemoAllowed() &&
+    Boolean(demoCookieValue && ALLOWED_DEMO_IDS.has(demoCookieValue));
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -36,9 +47,20 @@ export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const isApiRoute = pathname.startsWith("/api/");
-  const isPublicPath = PUBLIC_PATHS.some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`)
-  );
+  const isKioskDisplay =
+    pathname.startsWith("/kiosk/") &&
+    !pathname.startsWith("/kiosk/scan") &&
+    Boolean(request.nextUrl.searchParams.get("key"));
+  const isPublicAsset =
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
+    pathname === "/favicon.ico";
+  const isPublicPath =
+    isKioskDisplay ||
+    isPublicAsset ||
+    PUBLIC_PATHS.some(
+      (path) => pathname === path || pathname.startsWith(`${path}/`)
+    );
 
   if (!isApiRoute && !isPublicPath && !isAuthenticated) {
     const loginUrl = request.nextUrl.clone();

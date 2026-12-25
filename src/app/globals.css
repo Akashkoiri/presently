@@ -170,6 +170,14 @@ dialog:not([open]) {
   text-transform: uppercase;
 }
 
+.responsive-table thead th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 3;
+  background: var(--muted);
+  transition: box-shadow 150ms ease;
+}
+
 .responsive-table tbody th,
 .responsive-table tbody td {
   padding: 0.75rem 0.875rem;
@@ -185,6 +193,12 @@ dialog:not([open]) {
   z-index: 1;
   background: var(--card);
   font-weight: 500;
+  transition: box-shadow 150ms ease;
+}
+
+.responsive-table-region[data-scrolled-x="true"] .responsive-table thead th:first-child,
+.responsive-table-region[data-scrolled-x="true"] .responsive-table tbody th {
+  box-shadow: inset -1px 0 0 var(--border);
 }
 
 .responsive-table tbody tr:hover th,
@@ -218,6 +232,12 @@ dialog:not([open]) {
     z-index: 2;
     background: var(--muted);
     border-bottom: 1px solid var(--border);
+    box-shadow: none;
+  }
+
+  .responsive-table-region[data-scrolled-x="true"] .responsive-table thead th:first-child,
+  .responsive-table-region[data-scrolled-x="true"] .responsive-table tbody th {
+    box-shadow: none;
   }
 
   .responsive-table tbody td {
@@ -226,7 +246,7 @@ dialog:not([open]) {
     align-items: center;
     gap: 1rem;
     padding: 0.5rem 0.875rem;
-    border-bottom: 1px solid oklch(0.935 0.003 286);
+    border-bottom: 1px solid color-mix(in oklch, var(--border) 65%, transparent);
   }
 
   .responsive-table tbody td:last-child {
@@ -260,21 +280,32 @@ dialog:not([open]) {
     linear-gradient(to bottom, oklch(0.26 0.006 286 / 70%) 1px, transparent 1px);
 }
 
-/* Crisp architectural styling for Leaflet geofence map */
-.presently-map-marker {
-  background: transparent;
-  border: none;
+/* Crisp architectural styling for MapLibre GL geofence map */
+.presently-gl-office-marker {
+  cursor: pointer;
 }
 
-/* Dark mode styling only when using free OpenStreetMap fallback tiles */
-.dark [data-tile-provider="osm"] .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%);
-}
-
-.presently-map-tooltip.leaflet-tooltip {
+.presently-gl-distance-badge {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
   font-family: var(--font-geist-mono), monospace;
   font-size: 10px;
+  line-height: 1.2;
   padding: 2px 6px;
+  background: #18181b;
+  color: #ffffff;
+  border: 1px solid #18181b;
+  box-shadow: 0 2px 6px oklch(0.14 0.01 286 / 20%);
+  pointer-events: none;
+}
+
+.presently-gl-popup .maplibregl-popup-content {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 10px;
+  padding: 3px 7px;
   border-radius: 0;
   border: 1px solid var(--border);
   background: var(--card);
@@ -282,44 +313,71 @@ dialog:not([open]) {
   box-shadow: 0 2px 6px oklch(0.14 0.01 286 / 16%);
 }
 
-.presently-map-tooltip-solid.leaflet-tooltip {
-  background: #18181b;
-  color: #ffffff;
-  border-color: #18181b;
-}
-
-.presently-map-tooltip.leaflet-tooltip::before {
+.presently-gl-popup .maplibregl-popup-tip {
   display: none;
 }
 
-.leaflet-control-zoom {
+.maplibregl-ctrl-group {
   border: 1px solid var(--border) !important;
   border-radius: 0 !important;
   box-shadow: none !important;
+  background: var(--card) !important;
 }
 
-.leaflet-control-zoom a {
-  background: var(--card) !important;
-  color: var(--foreground) !important;
-  border-bottom-color: var(--border) !important;
-  border-radius: 0 !important;
+.maplibregl-ctrl-group button {
   width: 26px !important;
   height: 26px !important;
-  line-height: 26px !important;
-  font-size: 14px !important;
+  border-radius: 0 !important;
+  background: var(--card) !important;
+  color: var(--foreground) !important;
 }
 
-.leaflet-control-zoom a:hover {
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--border) !important;
+}
+
+.maplibregl-ctrl-group button:hover {
   background: var(--muted) !important;
 }
 
-.leaflet-control-attribution {
+.dark .maplibregl-ctrl-icon {
+  filter: invert(1) brightness(0.9);
+}
+
+.maplibregl-ctrl-attrib {
   font-size: 9px !important;
   background: color-mix(in oklch, var(--card) 85%, transparent) !important;
   color: var(--muted-foreground) !important;
-  padding: 1px 5px !important;
+  border-radius: 0 !important;
 }
 
-.leaflet-control-attribution a {
+.maplibregl-ctrl-attrib a {
   color: var(--foreground) !important;
+}
+
+/* Mobile sidebar slide-in / slide-out drawer */
+.mobile-drawer-backdrop {
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+
+.mobile-drawer-backdrop[data-open="true"] {
+  opacity: 1;
+}
+
+.mobile-drawer-panel {
+  transform: translateX(-100%);
+  transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform;
+}
+
+.mobile-drawer-panel[data-open="true"] {
+  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-drawer-backdrop,
+  .mobile-drawer-panel {
+    transition: none;
+  }
 }

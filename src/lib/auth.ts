@@ -1,28 +1,54 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getMemberById, resolveMemberForAuthUser } from "@/lib/store";
+import {
+  getMemberById,
+  resolveMemberForAuthUser,
+} from "@/lib/store";
 import type { TeamMember } from "@/lib/types";
 
 export const DEMO_SESSION_COOKIE = "presently_demo_member";
+export const ACTIVE_ORG_COOKIE = "presently_org_id";
 
 export const DEMO_ACCOUNTS = {
   google: "emp-akash", // Project Manager
   github: "emp-meera", // Developer
 } as const;
 
+export function isDemoLoginEnabled(): boolean {
+  return (
+    process.env.NODE_ENV !== "production" ||
+    process.env.ALLOW_DEMO_LOGIN === "true"
+  );
+}
+
 export async function requireAuth(): Promise<
   | { user: TeamMember; errorResponse: null }
   | { user: null; errorResponse: NextResponse }
 > {
   const cookieStore = await cookies();
+  const preferredOrgId = cookieStore.get(ACTIVE_ORG_COOKIE)?.value || null;
   const demoMemberId = cookieStore.get(DEMO_SESSION_COOKIE)?.value;
+
   if (
-    demoMemberId === DEMO_ACCOUNTS.google ||
-    demoMemberId === DEMO_ACCOUNTS.github
+    isDemoLoginEnabled() &&
+    (demoMemberId === DEMO_ACCOUNTS.google ||
+      demoMemberId === DEMO_ACCOUNTS.github)
   ) {
     const member = await getMemberById(demoMemberId);
     if (member) {
+      if (preferredOrgId && preferredOrgId !== member.orgId) {
+        const switched = await resolveMemberForAuthUser({
+          id: member.id,
+          email: member.email,
+          name: member.name,
+          preferredOrgId,
+          allowCreate: false,
+        });
+        if (switched) {
+          return { user: switched, errorResponse: null };
+        }
+      }
       return { user: member, errorResponse: null };
     }
   }
@@ -54,7 +80,18 @@ export async function requireAuth(): Promise<
     id: authUser.id,
     email: authUser.email,
     name: displayName,
+    preferredOrgId,
   });
+
+  if (!member) {
+    return {
+      user: null,
+      errorResponse: NextResponse.json(
+        { error: "Unable to resolve organization membership." },
+        { status: 403 }
+      ),
+    };
+  }
 
   return { user: member, errorResponse: null };
 }

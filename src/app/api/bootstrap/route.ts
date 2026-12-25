@@ -11,9 +11,9 @@ export async function GET() {
   const isPm = currentUser.appRole === "project_manager";
 
   const [offices, records, team] = await Promise.all([
-    listOffices(),
-    listRecords(isPm ? undefined : { employeeId: currentUser.id }),
-    isPm ? listTeam() : Promise.resolve([currentUser]),
+    listOffices(currentUser.orgId),
+    listRecords(currentUser.orgId, isPm ? undefined : { employeeId: currentUser.id }),
+    isPm ? listTeam(currentUser.orgId) : Promise.resolve([currentUser]),
   ]);
 
   const userVerifiedRecords = records.filter(

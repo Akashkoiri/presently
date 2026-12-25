@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse, connection } from "next/server";
 import { requireAuth, requireProjectManager } from "@/lib/auth";
-import { createOffice, listOfficesWithStats } from "@/lib/store";
+import { createOffice, listOffices } from "@/lib/store";
 import type { GeofenceOffice } from "@/lib/types";
 
 export async function GET() {
@@ -8,8 +8,9 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
 
-  const offices = await listOfficesWithStats();
-  return NextResponse.json({ offices, currentUser: auth.user });
+  const isPm = auth.user.appRole === "project_manager";
+  const offices = await listOffices(auth.user.orgId, isPm);
+  return NextResponse.json({ offices });
 }
 
 export async function POST(request: NextRequest) {
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const office = await createOffice({
+  const office = await createOffice(auth.user.orgId, {
     name,
     address,
     lat: Number(lat.toFixed(6)),
@@ -61,6 +62,7 @@ export async function POST(request: NextRequest) {
       Number.isFinite(maxAccuracyMeters) && maxAccuracyMeters >= 10
         ? Math.min(maxAccuracyMeters, 500)
         : 100,
+    timezone: body.timezone,
   });
 
   return NextResponse.json({ office }, { status: 201 });

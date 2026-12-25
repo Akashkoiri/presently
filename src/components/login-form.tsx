@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Crosshair, Loader2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { invalidateCache } from "@/lib/client-cache";
 
 type OAuthProvider = "google" | "github";
 
@@ -41,10 +41,14 @@ function GitHubIcon() {
 
 export function LoginForm() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const nextParam = searchParams.get("next");
   const safeNext =
-    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+    nextParam &&
+    nextParam.startsWith("/") &&
+    !nextParam.startsWith("//") &&
+    !nextParam.startsWith("/\\")
       ? nextParam
       : "/";
 
@@ -67,7 +71,7 @@ export function LoginForm() {
         throw new Error(json.error || "Could not sign in. Please try again.");
       }
 
-      invalidateCache("me", "bootstrap", "attendance", "offices", "team");
+      queryClient.clear();
       router.replace(safeNext);
       router.refresh();
     } catch (err) {

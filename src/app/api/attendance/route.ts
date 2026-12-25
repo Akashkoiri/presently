@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse, connection } from "next/server";
 import { requireAuth } from "@/lib/auth";
-import { listRecords, listOffices } from "@/lib/store";
+import { listRecords } from "@/lib/store";
 
 export async function GET(request: NextRequest) {
   await connection();
@@ -14,15 +14,12 @@ export async function GET(request: NextRequest) {
 
   const isPm = auth.user.appRole === "project_manager";
 
-  const [records, offices] = await Promise.all([
-    listRecords({
-      status,
-      officeId,
-      q,
-      employeeId: isPm ? null : auth.user.id,
-    }),
-    listOffices(),
-  ]);
+  const records = await listRecords(auth.user.orgId, {
+    status,
+    officeId,
+    q,
+    employeeId: isPm ? null : auth.user.id,
+  });
 
-  return NextResponse.json({ records, offices, currentUser: auth.user });
+  return NextResponse.json({ records });
 }

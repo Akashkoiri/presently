@@ -1,91 +1,132 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Lock, Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Download,
+  FileText,
+  Lock,
+  MoreHorizontal,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { MonthPicker } from "@/components/ui/month-picker";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
 import { MemberStatusBadge } from "@/components/status-badge";
-import { getCached, invalidateCache, setCached } from "@/lib/client-cache";
+import {
+  ApiError,
+  fetchTeamWithStats,
+  queryKeys,
+  STALE_TIMES,
+  type TeamWithStatsResponse,
+} from "@/lib/queries";
+import {
+  formatDurationMs,
+  formatMonthLabel,
+  getCurrentMonthKey,
+} from "@/lib/attendance-report";
 import { formatDistance } from "@/lib/geo";
 import type { AppRole, TeamMember } from "@/lib/types";
 
 export function TeamView() {
-  const cached = getCached<TeamMember[]>("team");
-  const [team, setTeam] = useState<TeamMember[]>(cached ?? []);
-  const [loading, setLoading] = useState(!cached);
-  const [forbidden, setForbidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const currentMonth = useMemo(() => getCurrentMonthKey(), []);
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/team", { cache: "no-store" })
-      .then(async (res) => {
-        if (res.status === 403) {
-          if (active) setForbidden(true);
-          return null;
-        }
-        if (!res.ok) {
-          const json = await res.json().catch(() => ({}));
-          throw new Error(json.error || "Failed to load team roster.");
-        }
-        return (await res.json()) as {
-          team: TeamMember[];
-          currentUser?: TeamMember;
-        };
-      })
-      .then((json) => {
-        if (!active || !json) return;
-        setCached("team", json.team);
-        setTeam(json.team);
-        if (json.currentUser) {
-          setCached("me", json.currentUser);
-        }
-        setForbidden(false);
-        setError(null);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : "Could not load team.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const teamRes = useQuery({
+    queryKey: queryKeys.teamMonthly(selectedMonth),
+    queryFn: ({ signal }) => fetchTeamWithStats(selectedMonth, signal),
+    staleTime: STALE_TIMES.team,
+  });
+
+  const forbidden =
+    teamRes.error instanceof ApiError && teamRes.error.status === 403;
+  const loading = teamRes.isPending;
+  const monthlyStats = teamRes.data?.monthlyStats ?? {};
+
+  const isCurrentMonth = selectedMonth === currentMonth;
 
   const handleRoleChange = async (memberId: string, nextRole: AppRole) => {
     setUpdatingId(memberId);
-    setError(null);
+    setActionError(null);
     try {
       const res = await fetch(`/api/team/${memberId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ appRole: nextRole }),
       });
-      const json = await res.json();
-      if (!res.ok) {
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        member?: TeamMember;
+      };
+      if (!res.ok || !json.member) {
         throw new Error(json.error || "Could not update role.");
       }
-      setTeam((prev) => {
-        const next = prev.map((m) => (m.id === memberId ? json.member : m));
-        setCached("team", next);
-        return next;
-      });
-      invalidateCache("me", "bootstrap");
+      const updatedMember = json.member;
+      queryClient.setQueryData<TeamWithStatsResponse>(
+        queryKeys.teamMonthly(selectedMonth),
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                team: prev.team.map((m) =>
+                  m.id === memberId ? updatedMember : m
+                ),
+              }
+            : prev
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.team }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.teamMemberDetail(memberId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.teamMetrics }),
+      ]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update role.");
+      setActionError(
+        err instanceof Error ? err.message : "Could not update role."
+      );
     } finally {
       setUpdatingId(null);
     }
   };
 
+  const openMemberDetails = (memberId: string) => {
+    const href = isCurrentMonth
+      ? `/team/${memberId}`
+      : `/team/${memberId}?month=${encodeURIComponent(selectedMonth)}`;
+    router.push(href);
+  };
+
   const filtered = useMemo(() => {
+    const team = teamRes.data?.team ?? [];
     const q = query.trim().toLowerCase();
     return team.filter((m) => {
-      if (statusFilter !== "all" && m.currentStatus !== statusFilter) return false;
+      if (statusFilter !== "all" && m.currentStatus !== statusFilter)
+        return false;
       if (q) {
         return (
           m.name.toLowerCase().includes(q) ||
@@ -97,16 +138,16 @@ export function TeamView() {
       }
       return true;
     });
-  }, [team, query, statusFilter]);
+  }, [teamRes.data, query, statusFilter]);
 
-  const counts = useMemo(
-    () => ({
+  const counts = useMemo(() => {
+    const team = teamRes.data?.team ?? [];
+    return {
       in_office: team.filter((m) => m.currentStatus === "in_office").length,
       clocked_out: team.filter((m) => m.currentStatus === "clocked_out").length,
       pending: team.filter((m) => m.currentStatus === "pending").length,
-    }),
-    [team]
-  );
+    };
+  }, [teamRes.data]);
 
   if (forbidden) {
     return (
@@ -120,7 +161,7 @@ export function TeamView() {
               Project Manager access required
             </h2>
             <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-              The team roster and role management controls are restricted to Project Managers. You can still record attendance from the Check-in desk and inspect your own entries in the Attendance log.
+              Team and role management controls are restricted to Project Managers. You can still record attendance from the Check-in desk and inspect your own entries in the Attendance log.
             </p>
           </div>
         </div>
@@ -128,23 +169,61 @@ export function TeamView() {
     );
   }
 
+  const displayError =
+    actionError ||
+    (teamRes.error instanceof Error
+      ? teamRes.error.message
+      : teamRes.isError
+        ? "Could not load team."
+        : null);
+
   return (
     <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-6 flex flex-col gap-5">
-      <div>
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
-          Team roster
-        </h2>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          Live presence status and access roles across configured office locations.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">
+            Team
+          </h2>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Live presence status, monthly attendance counts, and access roles.
+          </p>
+        </div>
+
+        {/* Month selector & payroll export */}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <MonthPicker
+            value={selectedMonth}
+            maxMonth={currentMonth}
+            onChange={setSelectedMonth}
+            ariaLabel="Report month"
+          />
+          <a
+            href={`/api/exports/payroll?month=${encodeURIComponent(selectedMonth)}&format=csv`}
+            className="inline-flex h-9 items-center gap-1.5 border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+          >
+            <Download className="size-3.5" />
+            Payroll CSV
+          </a>
+        </div>
       </div>
 
-      {error && (
+      {displayError && (
         <div
           role="alert"
-          className="border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
+          className="border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900 flex items-center justify-between gap-3 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
         >
-          {error}
+          <span>{displayError}</span>
+          {teamRes.isError && (
+            <Button
+              type="button"
+              variant="link"
+              size="xs"
+              onClick={() => void teamRes.refetch()}
+              className="text-red-900 dark:text-red-200 underline underline-offset-2 shrink-0 px-0"
+            >
+              <RefreshCw className="size-3" /> Retry
+            </Button>
+          )}
         </div>
       )}
 
@@ -154,65 +233,93 @@ export function TeamView() {
           <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
             In office
           </span>
-          <span className="text-lg font-semibold font-mono tabular-nums text-emerald-700">
-            {counts.in_office}
-          </span>
+          {loading ? (
+            <Skeleton className="h-6 w-10 mt-1" />
+          ) : (
+            <span className="text-lg font-semibold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+              {counts.in_office}
+            </span>
+          )}
         </div>
         <div className="px-4 py-3">
           <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
             Checked out
           </span>
-          <span className="text-lg font-semibold font-mono tabular-nums text-foreground">
-            {counts.clocked_out}
-          </span>
+          {loading ? (
+            <Skeleton className="h-6 w-10 mt-1" />
+          ) : (
+            <span className="text-lg font-semibold font-mono tabular-nums text-foreground">
+              {counts.clocked_out}
+            </span>
+          )}
         </div>
         <div className="px-4 py-3">
           <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
             Pending
           </span>
-          <span className="text-lg font-semibold font-mono tabular-nums text-amber-700">
-            {counts.pending}
-          </span>
+          {loading ? (
+            <Skeleton className="h-6 w-10 mt-1" />
+          ) : (
+            <span className="text-lg font-semibold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+              {counts.pending}
+            </span>
+          )}
         </div>
       </div>
 
       {/* Toolbar */}
       <div className="border border-border bg-card p-3 flex flex-col sm:flex-row gap-2.5">
         <div className="relative flex-1">
-          <Search className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
+          <Search className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+          <Input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by name, role, or department..."
-            aria-label="Search team roster"
-            className="w-full h-9 pl-8 pr-3 bg-background border border-input text-[13px] focus:outline-none focus:border-ring"
+            aria-label="Search team"
+            className="pl-8"
           />
         </div>
-        <select
+        <Select
+          items={[
+            { value: "all", label: "All statuses" },
+            { value: "in_office", label: "In office" },
+            { value: "clocked_out", label: "Checked out" },
+            { value: "pending", label: "Pending" },
+          ]}
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          aria-label="Filter by status"
-          className="h-9 px-2.5 bg-background border border-input text-[13px] focus:outline-none focus:border-ring"
+          onValueChange={(value) => {
+            if (typeof value === "string") setStatusFilter(value);
+          }}
         >
-          <option value="all">All statuses</option>
-          <option value="in_office">In office</option>
-          <option value="clocked_out">Checked out</option>
-          <option value="pending">Pending</option>
-        </select>
+          <SelectTrigger aria-label="Filter by status" className="sm:w-44 shrink-0">
+            <SelectValue placeholder="All statuses" />
+          </SelectTrigger>
+          <SelectContent align="end">
+            <SelectItem value="all">All statuses</SelectItem>
+            <SelectItem value="in_office">In office</SelectItem>
+            <SelectItem value="clocked_out">Checked out</SelectItem>
+            <SelectItem value="pending">Pending</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
-      {/* Roster table */}
+      {/* Team table */}
       <div className="border border-border bg-card">
         <div
           tabIndex={0}
           role="region"
-          aria-labelledby="team-roster-caption"
+          aria-labelledby="team-caption"
           className="responsive-table-region"
+          onScroll={(e) => {
+            e.currentTarget.dataset.scrolledX =
+              e.currentTarget.scrollLeft > 0 ? "true" : "false";
+          }}
         >
           <table className="responsive-table">
-            <caption id="team-roster-caption" className="sr-only">
-              Live employee presence roster and access roles
+            <caption id="team-caption" className="sr-only">
+              Live team presence status, monthly attendance for{" "}
+              {formatMonthLabel(selectedMonth)}, and access roles
             </caption>
             <thead>
               <tr>
@@ -220,92 +327,206 @@ export function TeamView() {
                 <th scope="col">Access role</th>
                 <th scope="col">Department</th>
                 <th scope="col">Status</th>
+                <th scope="col">Present ({formatMonthLabel(selectedMonth).split(" ")[0].slice(0, 3)})</th>
                 <th scope="col">Last office</th>
                 <th scope="col">Last check</th>
                 <th scope="col" className="text-right">
                   Distance
                 </th>
+                <th scope="col" className="text-right">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan={7} className="text-center py-10 text-muted-foreground">
-                    Loading team roster...
-                  </td>
-                </tr>
-              ) : filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="text-center py-10 text-muted-foreground">
-                    No team members match your filters.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((m) => (
-                  <tr key={m.id}>
+                [1, 2, 3, 4, 5].map((row) => (
+                  <tr key={row}>
                     <th scope="row">
                       <div className="flex items-center gap-2.5">
-                        <div className="size-7 bg-secondary border border-border text-[11px] font-mono font-medium flex items-center justify-center shrink-0">
-                          {m.initials}
-                        </div>
-                        <div className="flex flex-col leading-tight">
-                          <span className="font-medium text-foreground">
-                            {m.name}
-                          </span>
-                          <span className="text-xs text-muted-foreground font-normal">
-                            {m.email}
-                          </span>
+                        <Skeleton className="size-7 shrink-0" />
+                        <div className="flex flex-col gap-1.5">
+                          <Skeleton className="h-4 w-28" />
+                          <Skeleton className="h-3 w-36" />
                         </div>
                       </div>
                     </th>
                     <td data-label="Access role">
-                      <select
-                        value={m.appRole}
-                        disabled={updatingId === m.id}
-                        aria-label={`Access role for ${m.name}`}
-                        onChange={(e) =>
-                          handleRoleChange(m.id, e.target.value as AppRole)
-                        }
-                        className="h-8 px-2 bg-background border border-input text-xs font-medium focus:outline-none focus:border-ring disabled:opacity-50"
-                      >
-                        <option value="project_manager">Project Manager</option>
-                        <option value="developer">Developer</option>
-                      </select>
+                      <Skeleton className="h-8 w-32" />
                     </td>
-                    <td data-label="Department" className="text-muted-foreground">
-                      {m.department}
+                    <td data-label="Department">
+                      <Skeleton className="h-4 w-20" />
                     </td>
                     <td data-label="Status">
-                      <MemberStatusBadge status={m.currentStatus} />
+                      <Skeleton className="h-5 w-16" />
                     </td>
-                    <td data-label="Last office" className="text-foreground">
-                      {m.lastOfficeName ?? "—"}
+                    <td data-label="Present">
+                      <Skeleton className="h-4 w-16" />
                     </td>
-                    <td
-                      data-label="Last check"
-                      className="font-mono text-xs tabular-nums text-muted-foreground"
-                    >
-                      {m.lastCheckTime
-                        ? new Date(m.lastCheckTime).toLocaleTimeString(
-                            undefined,
-                            {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                              hour12: false,
-                            }
-                          )
-                        : "—"}
+                    <td data-label="Last office">
+                      <Skeleton className="h-4 w-24" />
                     </td>
-                    <td
-                      data-label="Distance"
-                      className="font-mono text-xs tabular-nums text-right"
-                    >
-                      {typeof m.lastDistanceMeters === "number"
-                        ? formatDistance(m.lastDistanceMeters)
-                        : "—"}
+                    <td data-label="Last check">
+                      <Skeleton className="h-4 w-12" />
+                    </td>
+                    <td data-label="Distance" className="text-right">
+                      <Skeleton className="h-4 w-12 ml-auto" />
+                    </td>
+                    <td data-label="Actions" className="text-right">
+                      <Skeleton className="h-7 w-7 ml-auto" />
                     </td>
                   </tr>
                 ))
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={9}
+                    className="text-center py-10 text-muted-foreground"
+                  >
+                    No team members match your filters.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((m) => {
+                  const stat = monthlyStats[m.id];
+                  const daysPresent = stat?.daysPresent ?? 0;
+                  const totalMs = stat?.totalMs ?? 0;
+                  return (
+                    <tr key={m.id}>
+                      <th scope="row">
+                        <div className="flex items-center gap-2.5">
+                          <div className="size-7 bg-secondary border border-border text-[11px] font-mono font-medium flex items-center justify-center shrink-0">
+                            {m.initials}
+                          </div>
+                          <div className="flex flex-col leading-tight">
+                            <span className="font-medium text-foreground">
+                              {m.name}
+                            </span>
+                            <span className="text-xs text-muted-foreground font-normal">
+                              {m.email}
+                            </span>
+                          </div>
+                        </div>
+                      </th>
+                      <td data-label="Access role">
+                        <Select
+                          items={[
+                            {
+                              value: "project_manager",
+                              label: "Project Manager",
+                            },
+                            { value: "developer", label: "Developer" },
+                          ]}
+                          value={m.appRole}
+                          disabled={updatingId === m.id}
+                          onValueChange={(value) => {
+                            if (
+                              value === "project_manager" ||
+                              value === "developer"
+                            ) {
+                              void handleRoleChange(m.id, value);
+                            }
+                          }}
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            aria-label={`Access role for ${m.name}`}
+                            className="w-36 font-medium"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent align="start">
+                            <SelectItem value="project_manager">
+                              Project Manager
+                            </SelectItem>
+                            <SelectItem value="developer">Developer</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </td>
+                      <td
+                        data-label="Department"
+                        className="text-muted-foreground"
+                      >
+                        {m.department}
+                      </td>
+                      <td data-label="Status">
+                        <MemberStatusBadge status={m.currentStatus} />
+                      </td>
+                      <td data-label="Present" className="whitespace-nowrap">
+                        <div className="flex flex-col leading-tight">
+                          <span className="font-mono text-xs font-medium tabular-nums text-foreground">
+                            {daysPresent} {daysPresent === 1 ? "day" : "days"}
+                          </span>
+                          {totalMs > 0 && (
+                            <span className="font-mono text-[10px] tabular-nums text-muted-foreground mt-0.5">
+                              {formatDurationMs(totalMs)}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td data-label="Last office" className="text-foreground">
+                        {m.lastOfficeName ?? "—"}
+                      </td>
+                      <td
+                        data-label="Last check"
+                        className="font-mono text-xs tabular-nums text-muted-foreground"
+                      >
+                        {m.lastCheckTime
+                          ? new Date(m.lastCheckTime).toLocaleTimeString(
+                              undefined,
+                              {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                hour12: false,
+                              }
+                            )
+                          : "—"}
+                      </td>
+                      <td
+                        data-label="Distance"
+                        className="font-mono text-xs tabular-nums text-right"
+                      >
+                        {typeof m.lastDistanceMeters === "number"
+                          ? formatDistance(m.lastDistanceMeters)
+                          : "—"}
+                      </td>
+                      <td data-label="Actions" className="text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Actions for ${m.name}`}
+                                className="text-muted-foreground hover:text-foreground"
+                              />
+                            }
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="w-40"
+                          >
+                            <DropdownMenuGroup>
+                              <DropdownMenuLabel className="font-mono text-[10px] uppercase tracking-wider">
+                                {m.name}
+                              </DropdownMenuLabel>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => openMemberDetails(m.id)}
+                              >
+                                <FileText className="size-3.5" />
+                                Details
+                              </DropdownMenuItem>
+                            </DropdownMenuGroup>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

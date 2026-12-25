@@ -1,32 +1,20 @@
+import crypto from "crypto";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "./db";
 import type {
   AppRole,
   AttendanceRecord,
+  AttendanceSource,
   CheckType,
-  DatabaseState,
   GeofenceOffice,
   GeoValidationResult,
   TeamMember,
   VerificationStatus,
 } from "./types";
-import { offsetCoordinate, validateLocationAgainstOffice } from "./geo";
+import { validateLocationAgainstOffice } from "./geo";
+import { generateKioskSecret } from "./kiosk";
 
-const DEFAULT_CURRENT_USER_ID = "emp-akash";
-
-function hoursAgo(hours: number, minuteOffset = 0): string {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - minuteOffset);
-  d.setHours(d.getHours() - hours);
-  return d.toISOString();
-}
-
-function dayTime(daysAgo: number, hour: number, minute: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  d.setHours(hour, minute, 0, 0);
-  return d.toISOString();
-}
+export const DEFAULT_ORG_ID = "org-default";
 
 function deriveInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -35,319 +23,9 @@ function deriveInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export function buildSeedState(): DatabaseState {
-  const offices: GeofenceOffice[] = [
-    {
-      id: "office-hq",
-      name: "MG Road HQ",
-      code: "BLR-01",
-      address: "14 Church Street, Shanthala Nagar, Bengaluru",
-      lat: 12.97524,
-      lng: 77.60628,
-      radiusMeters: 150,
-      maxAccuracyMeters: 100,
-      isDefault: true,
-      createdAt: dayTime(90, 9, 0),
-    },
-    {
-      id: "office-indiranagar",
-      name: "Indiranagar Studio",
-      code: "BLR-02",
-      address: "298 100 Feet Road, HAL 2nd Stage, Bengaluru",
-      lat: 12.97189,
-      lng: 77.64115,
-      radiusMeters: 120,
-      maxAccuracyMeters: 100,
-      createdAt: dayTime(60, 10, 0),
-    },
-    {
-      id: "office-hsr",
-      name: "HSR Operations Hub",
-      code: "BLR-03",
-      address: "27th Main Road, Sector 1, HSR Layout, Bengaluru",
-      lat: 12.91211,
-      lng: 77.64455,
-      radiusMeters: 200,
-      maxAccuracyMeters: 120,
-      createdAt: dayTime(45, 9, 30),
-    },
-  ];
-
-  const team: TeamMember[] = [
-    {
-      id: "emp-akash",
-      name: "Akash Verma",
-      initials: "AV",
-      role: "Project Manager",
-      appRole: "project_manager",
-      department: "Engineering",
-      email: "akash@presently.local",
-      defaultOfficeId: "office-hq",
-      currentStatus: "clocked_out",
-      lastCheckTime: dayTime(1, 18, 22),
-      lastOfficeName: "MG Road HQ",
-      lastDistanceMeters: 24,
-    },
-    {
-      id: "emp-meera",
-      name: "Meera Nair",
-      initials: "MN",
-      role: "Product Designer",
-      appRole: "developer",
-      department: "Design",
-      email: "meera@presently.local",
-      defaultOfficeId: "office-hq",
-      currentStatus: "in_office",
-      lastCheckTime: dayTime(0, 9, 8),
-      lastOfficeName: "MG Road HQ",
-      lastDistanceMeters: 18,
-    },
-    {
-      id: "emp-rohan",
-      name: "Rohan Kulkarni",
-      initials: "RK",
-      role: "Field Lead",
-      appRole: "developer",
-      department: "Operations",
-      email: "rohan@presently.local",
-      defaultOfficeId: "office-hsr",
-      currentStatus: "in_office",
-      lastCheckTime: dayTime(0, 8, 54),
-      lastOfficeName: "HSR Operations Hub",
-      lastDistanceMeters: 42,
-    },
-    {
-      id: "emp-divya",
-      name: "Divya Krishnan",
-      initials: "DK",
-      role: "Frontend Engineer",
-      appRole: "developer",
-      department: "Engineering",
-      email: "divya@presently.local",
-      defaultOfficeId: "office-indiranagar",
-      currentStatus: "in_office",
-      lastCheckTime: dayTime(0, 9, 17),
-      lastOfficeName: "Indiranagar Studio",
-      lastDistanceMeters: 31,
-    },
-    {
-      id: "emp-sid",
-      name: "Siddharth Menon",
-      initials: "SM",
-      role: "Operations Analyst",
-      appRole: "developer",
-      department: "Operations",
-      email: "siddharth@presently.local",
-      defaultOfficeId: "office-hq",
-      currentStatus: "pending",
-    },
-    {
-      id: "emp-ananya",
-      name: "Ananya Iyer",
-      initials: "AI",
-      role: "People Partner",
-      appRole: "developer",
-      department: "People",
-      email: "ananya@presently.local",
-      defaultOfficeId: "office-indiranagar",
-      currentStatus: "pending",
-    },
-  ];
-
-  const hq = offices[0];
-  const ind = offices[1];
-  const hsr = offices[2];
-
-  const records: AttendanceRecord[] = [
-    {
-      id: "rec-102",
-      employeeId: "emp-divya",
-      employeeName: "Divya Krishnan",
-      employeeRole: "Frontend Engineer",
-      officeId: ind.id,
-      officeName: ind.name,
-      type: "check_in",
-      timestamp: dayTime(0, 9, 17),
-      status: "verified",
-      distanceMeters: 31,
-      radiusMeters: ind.radiusMeters,
-      accuracyMeters: 11,
-      coords: offsetCoordinate(ind.lat, ind.lng, 31, 145),
-      source: "gps",
-      reason: "Within Indiranagar Studio perimeter (31 m of 120 m radius).",
-    },
-    {
-      id: "rec-103",
-      employeeId: "emp-meera",
-      employeeName: "Meera Nair",
-      employeeRole: "Product Designer",
-      officeId: hq.id,
-      officeName: hq.name,
-      type: "check_in",
-      timestamp: dayTime(0, 9, 8),
-      status: "verified",
-      distanceMeters: 18,
-      radiusMeters: hq.radiusMeters,
-      accuracyMeters: 9,
-      coords: offsetCoordinate(hq.lat, hq.lng, 18, 210),
-      source: "gps",
-      reason: "Within MG Road HQ perimeter (18 m of 150 m radius).",
-      note: "4th floor design bay",
-    },
-    {
-      id: "rec-104",
-      employeeId: "emp-rohan",
-      employeeName: "Rohan Kulkarni",
-      employeeRole: "Field Lead",
-      officeId: hsr.id,
-      officeName: hsr.name,
-      type: "check_in",
-      timestamp: dayTime(0, 8, 54),
-      status: "verified",
-      distanceMeters: 42,
-      radiusMeters: hsr.radiusMeters,
-      accuracyMeters: 14,
-      coords: offsetCoordinate(hsr.lat, hsr.lng, 42, 305),
-      source: "gps",
-      reason: "Within HSR Operations Hub perimeter (42 m of 200 m radius).",
-    },
-    {
-      id: "rec-105",
-      employeeId: "emp-akash",
-      employeeName: "Akash Verma",
-      employeeRole: "Project Manager",
-      officeId: hq.id,
-      officeName: hq.name,
-      type: "check_out",
-      timestamp: dayTime(1, 18, 22),
-      status: "verified",
-      distanceMeters: 24,
-      radiusMeters: hq.radiusMeters,
-      accuracyMeters: 12,
-      coords: offsetCoordinate(hq.lat, hq.lng, 24, 90),
-      source: "gps",
-      reason: "Within MG Road HQ perimeter (24 m of 150 m radius).",
-    },
-    {
-      id: "rec-106",
-      employeeId: "emp-akash",
-      employeeName: "Akash Verma",
-      employeeRole: "Project Manager",
-      officeId: hq.id,
-      officeName: hq.name,
-      type: "check_in",
-      timestamp: dayTime(1, 9, 11),
-      status: "verified",
-      distanceMeters: 15,
-      radiusMeters: hq.radiusMeters,
-      accuracyMeters: 8,
-      coords: offsetCoordinate(hq.lat, hq.lng, 15, 18),
-      source: "gps",
-      reason: "Within MG Road HQ perimeter (15 m of 150 m radius).",
-      note: "Sprint planning on floor 3",
-    },
-    {
-      id: "rec-107",
-      employeeId: "emp-akash",
-      employeeName: "Akash Verma",
-      employeeRole: "Project Manager",
-      officeId: hq.id,
-      officeName: hq.name,
-      type: "check_out",
-      timestamp: dayTime(2, 18, 45),
-      status: "verified",
-      distanceMeters: 38,
-      radiusMeters: hq.radiusMeters,
-      accuracyMeters: 10,
-      coords: offsetCoordinate(hq.lat, hq.lng, 38, 240),
-      source: "gps",
-      reason: "Within MG Road HQ perimeter (38 m of 150 m radius).",
-    },
-    {
-      id: "rec-108",
-      employeeId: "emp-akash",
-      employeeName: "Akash Verma",
-      employeeRole: "Project Manager",
-      officeId: hq.id,
-      officeName: hq.name,
-      type: "check_in",
-      timestamp: dayTime(2, 9, 2),
-      status: "verified",
-      distanceMeters: 21,
-      radiusMeters: hq.radiusMeters,
-      accuracyMeters: 9,
-      coords: offsetCoordinate(hq.lat, hq.lng, 21, 120),
-      source: "gps",
-      reason: "Within MG Road HQ perimeter (21 m of 150 m radius).",
-    },
-    {
-      id: "rec-110",
-      employeeId: "emp-akash",
-      employeeName: "Akash Verma",
-      employeeRole: "Project Manager",
-      officeId: ind.id,
-      officeName: ind.name,
-      type: "check_out",
-      timestamp: dayTime(3, 17, 50),
-      status: "verified",
-      distanceMeters: 29,
-      radiusMeters: ind.radiusMeters,
-      accuracyMeters: 11,
-      coords: offsetCoordinate(ind.lat, ind.lng, 29, 310),
-      source: "gps",
-      reason: "Within Indiranagar Studio perimeter (29 m of 120 m radius).",
-    },
-    {
-      id: "rec-111",
-      employeeId: "emp-akash",
-      employeeName: "Akash Verma",
-      employeeRole: "Project Manager",
-      officeId: ind.id,
-      officeName: ind.name,
-      type: "check_in",
-      timestamp: dayTime(3, 9, 19),
-      status: "verified",
-      distanceMeters: 12,
-      radiusMeters: ind.radiusMeters,
-      accuracyMeters: 7,
-      coords: offsetCoordinate(ind.lat, ind.lng, 12, 85),
-      source: "gps",
-      reason: "Within Indiranagar Studio perimeter (12 m of 120 m radius).",
-      note: "Design critique session",
-    },
-    {
-      id: "rec-112",
-      employeeId: "emp-rohan",
-      employeeName: "Rohan Kulkarni",
-      employeeRole: "Field Lead",
-      officeId: hsr.id,
-      officeName: hsr.name,
-      type: "check_in",
-      timestamp: hoursAgo(27, 14),
-      status: "verified",
-      distanceMeters: 55,
-      radiusMeters: hsr.radiusMeters,
-      accuracyMeters: 13,
-      coords: offsetCoordinate(hsr.lat, hsr.lng, 55, 190),
-      source: "gps",
-      reason: "Within HSR Operations Hub perimeter (55 m of 200 m radius).",
-    },
-  ];
-
-  records.sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-  );
-
-  return {
-    currentUserId: DEFAULT_CURRENT_USER_ID,
-    offices,
-    team,
-    records,
-  };
-}
-
 interface OfficeRow {
   id: string;
+  org_id: string;
   name: string;
   code: string;
   address: string;
@@ -355,17 +33,15 @@ interface OfficeRow {
   lng: number;
   radius_meters: number;
   max_accuracy_meters: number;
+  timezone: string;
+  kiosk_secret: string | null;
   is_default: boolean;
   created_at: Date | string;
 }
 
-interface OfficeWithStatsRow extends OfficeRow {
-  active_members: string | number;
-  total_checks: string | number;
-}
-
 interface TeamRow {
   id: string;
+  org_id: string;
   name: string;
   initials: string;
   role: string;
@@ -381,6 +57,7 @@ interface TeamRow {
 
 interface RecordRow {
   id: string;
+  org_id: string;
   employee_id: string;
   employee_name: string;
   employee_role: string;
@@ -394,21 +71,27 @@ interface RecordRow {
   accuracy_meters: number;
   lat: number;
   lng: number;
-  source: "gps" | "simulated";
-  note: string | null;
+  source: AttendanceSource;
   reason: string | null;
 }
 
+const OFFICE_SELECT =
+  "id, org_id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, timezone, kiosk_secret, is_default, created_at";
+
 const TEAM_SELECT =
-  "id, name, initials, role, app_role, department, email, default_office_id, current_status, last_check_time, last_office_name, last_distance_meters";
+  "id, org_id, name, initials, role, app_role, department, email, default_office_id, current_status, last_check_time, last_office_name, last_distance_meters";
+
+const RECORD_SELECT =
+  'id, org_id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, reason';
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-function mapOffice(row: OfficeRow): GeofenceOffice {
+function mapOffice(row: OfficeRow, includeSecret = false): GeofenceOffice {
   return {
     id: row.id,
+    orgId: row.org_id,
     name: row.name,
     code: row.code,
     address: row.address,
@@ -416,6 +99,8 @@ function mapOffice(row: OfficeRow): GeofenceOffice {
     lng: row.lng,
     radiusMeters: row.radius_meters,
     maxAccuracyMeters: row.max_accuracy_meters,
+    timezone: row.timezone || "Asia/Kolkata",
+    ...(includeSecret && row.kiosk_secret ? { kioskSecret: row.kiosk_secret } : {}),
     ...(row.is_default ? { isDefault: true } : {}),
     createdAt: toIso(row.created_at),
   };
@@ -424,6 +109,7 @@ function mapOffice(row: OfficeRow): GeofenceOffice {
 function mapTeamMember(row: TeamRow): TeamMember {
   return {
     id: row.id,
+    orgId: row.org_id,
     name: row.name,
     initials: row.initials,
     role: row.role,
@@ -443,6 +129,7 @@ function mapTeamMember(row: TeamRow): TeamMember {
 function mapRecord(row: RecordRow): AttendanceRecord {
   return {
     id: row.id,
+    orgId: row.org_id,
     employeeId: row.employee_id,
     employeeName: row.employee_name,
     employeeRole: row.employee_role,
@@ -459,127 +146,50 @@ function mapRecord(row: RecordRow): AttendanceRecord {
       lng: row.lng,
     },
     source: row.source,
-    ...(row.note ? { note: row.note } : {}),
     ...(row.reason ? { reason: row.reason } : {}),
   };
 }
 
-declare global {
-  var __presentlySeedPromise: Promise<void> | undefined;
-}
-
 export async function seedDatabaseIfEmpty(client?: PoolClient): Promise<void> {
-  const run = async (c: PoolClient) => {
-    const { rows } = await c.query<{ count: string }>(
-      "select count(*)::text as count from public.geofence_offices"
-    );
-    if (Number(rows[0]?.count ?? 0) > 0) return;
-
-    const seed = buildSeedState();
-
-    await c.query(
-      `insert into public.app_settings (key, value)
-       values ('current_user_id', $1)
-       on conflict (key) do nothing`,
-      [seed.currentUserId]
-    );
-
-    for (const s of seed.offices) {
-      await c.query(
-        `insert into public.geofence_offices
-           (id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, is_default, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         on conflict (id) do nothing`,
-        [
-          s.id,
-          s.name,
-          s.code,
-          s.address,
-          s.lat,
-          s.lng,
-          s.radiusMeters,
-          s.maxAccuracyMeters,
-          Boolean(s.isDefault),
-          s.createdAt,
-        ]
-      );
-    }
-
-    for (const m of seed.team) {
-      await c.query(
-        `insert into public.team_members
-           (id, name, initials, role, app_role, department, email, default_office_id, current_status, last_check_time, last_office_name, last_distance_meters)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-         on conflict (id) do nothing`,
-        [
-          m.id,
-          m.name,
-          m.initials,
-          m.role,
-          m.appRole,
-          m.department,
-          m.email,
-          m.defaultOfficeId || null,
-          m.currentStatus,
-          m.lastCheckTime ?? null,
-          m.lastOfficeName ?? null,
-          m.lastDistanceMeters ?? null,
-        ]
-      );
-    }
-
-    for (const r of seed.records) {
-      await c.query(
-        `insert into public.attendance_records
-           (id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, note, reason)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-         on conflict (id) do nothing`,
-        [
-          r.id,
-          r.employeeId,
-          r.employeeName,
-          r.employeeRole,
-          r.officeId || null,
-          r.officeName,
-          r.type,
-          r.timestamp,
-          r.status,
-          r.distanceMeters,
-          r.radiusMeters,
-          r.accuracyMeters,
-          r.coords.lat,
-          r.coords.lng,
-          r.source,
-          r.note ?? null,
-          r.reason ?? null,
-        ]
-      );
-    }
-  };
-
+  // Migration handles seeding org-default; keep this as a fast no-op check
+  // so existing callers stay compatible.
   if (client) {
-    await run(client);
-    return;
+    await client.query(
+      `insert into public.organizations (id, name, slug)
+       values ($1, 'Presently HQ', 'presently-hq')
+       on conflict (id) do nothing`,
+      [DEFAULT_ORG_ID]
+    );
   }
-
-  if (!globalThis.__presentlySeedPromise) {
-    globalThis.__presentlySeedPromise = withTransaction(run).catch((err) => {
-      globalThis.__presentlySeedPromise = undefined;
-      throw err;
-    });
-  }
-  await globalThis.__presentlySeedPromise;
 }
 
 export async function resolveMemberForAuthUser(input: {
   id: string;
   email: string;
   name?: string;
-}): Promise<TeamMember> {
-  await seedDatabaseIfEmpty();
+  preferredOrgId?: string | null;
+  allowCreate?: boolean;
+}): Promise<TeamMember | null> {
   const normalizedEmail = input.email.trim().toLowerCase();
+  const allowCreate = input.allowCreate !== false;
 
   return withTransaction(async (client) => {
+    // 1. Respect preferredOrgId switch if user belongs to that org by auth_user_id or unlinked email
+    if (input.preferredOrgId) {
+      const preferred = await client.query<TeamRow>(
+        `select ${TEAM_SELECT}
+         from public.team_members
+         where org_id = $1 and (auth_user_id = $2 or (lower(email) = $3 and auth_user_id is null))
+         limit 1`,
+        [input.preferredOrgId, input.id, normalizedEmail]
+      );
+      if (preferred.rows[0]) {
+        return mapTeamMember(preferred.rows[0]);
+      }
+      if (!allowCreate) return null;
+    }
+
+    // 2. Existing linked auth_user_id
     const linked = await client.query<TeamRow>(
       `select ${TEAM_SELECT} from public.team_members where auth_user_id = $1 limit 1`,
       [input.id]
@@ -588,10 +198,16 @@ export async function resolveMemberForAuthUser(input: {
       return mapTeamMember(linked.rows[0]);
     }
 
+    // 3. Link oldest pending invited member by email deterministically
     const byEmail = await client.query<TeamRow>(
       `update public.team_members
        set auth_user_id = $1
-       where lower(email) = $2 and auth_user_id is null
+       where id = (
+         select id from public.team_members
+         where lower(email) = $2 and auth_user_id is null
+         order by created_at asc
+         limit 1
+       )
        returning ${TEAM_SELECT}`,
       [input.id, normalizedEmail]
     );
@@ -599,26 +215,34 @@ export async function resolveMemberForAuthUser(input: {
       return mapTeamMember(byEmail.rows[0]);
     }
 
+    if (!allowCreate) return null;
+
+    // 4. First-time sign-in: provision in default org
     const defaultOfficeRes = await client.query<{ id: string }>(
-      "select id from public.geofence_offices order by is_default desc, created_at asc limit 1"
+      `select id from public.geofence_offices
+       where org_id = $1
+       order by is_default desc, created_at asc
+       limit 1`,
+      [DEFAULT_ORG_ID]
     );
     const defaultOfficeId = defaultOfficeRes.rows[0]?.id ?? null;
 
     const fallbackName =
       input.name?.trim() ||
       normalizedEmail.split("@")[0].replace(/[._-]+/g, " ") ||
-      "Developer";
+      "Team Member";
     const memberId = `emp-${input.id.slice(0, 8)}-${Math.random()
       .toString(36)
       .slice(2, 5)}`;
 
     const inserted = await client.query<TeamRow>(
       `insert into public.team_members
-         (id, auth_user_id, name, initials, role, app_role, department, email, default_office_id, current_status)
-       values ($1, $2, $3, $4, 'Developer', 'developer', 'Engineering', $5, $6, 'pending')
+         (id, org_id, auth_user_id, name, initials, role, app_role, department, email, default_office_id, current_status)
+       values ($1, $2, $3, $4, $5, 'Developer', 'developer', 'Engineering', $6, $7, 'pending')
        returning ${TEAM_SELECT}`,
       [
         memberId,
+        DEFAULT_ORG_ID,
         input.id,
         fallbackName,
         deriveInitials(fallbackName),
@@ -630,96 +254,70 @@ export async function resolveMemberForAuthUser(input: {
   });
 }
 
-export async function readDb(): Promise<DatabaseState> {
-  await seedDatabaseIfEmpty();
-
-  const [settingRes, officesRes, teamRes, recordsRes] = await Promise.all([
-    query<{ value: string }>(
-      "select value from public.app_settings where key = 'current_user_id' limit 1"
-    ),
-    query<OfficeRow>(
-      "select id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, is_default, created_at from public.geofence_offices order by is_default desc, created_at asc"
-    ),
-    query<TeamRow>(
-      `select ${TEAM_SELECT} from public.team_members order by name asc`
-    ),
-    query<RecordRow>(
-      `select id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, note, reason
-       from public.attendance_records
-       order by "timestamp" desc`
-    ),
-  ]);
-
-  return {
-    currentUserId: settingRes.rows[0]?.value ?? DEFAULT_CURRENT_USER_ID,
-    offices: officesRes.rows.map(mapOffice),
-    team: teamRes.rows.map(mapTeamMember),
-    records: recordsRes.rows.map(mapRecord),
-  };
-}
-
-export async function listOffices(): Promise<GeofenceOffice[]> {
-  await seedDatabaseIfEmpty();
+export async function listOffices(
+  orgId: string = DEFAULT_ORG_ID,
+  includeSecrets = false
+): Promise<GeofenceOffice[]> {
   const { rows } = await query<OfficeRow>(
-    "select id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, is_default, created_at from public.geofence_offices order by is_default desc, created_at asc"
+    `select ${OFFICE_SELECT}
+     from public.geofence_offices
+     where org_id = $1
+     order by is_default desc, created_at asc`,
+    [orgId]
   );
-  return rows.map(mapOffice);
+  return rows.map((row) => mapOffice(row, includeSecrets));
 }
 
-export async function listOfficesWithStats(): Promise<
-  Array<GeofenceOffice & { activeMembers: number; totalChecks: number }>
-> {
-  await seedDatabaseIfEmpty();
-  const { rows } = await query<OfficeWithStatsRow>(
-    `select
-       s.id,
-       s.name,
-       s.code,
-       s.address,
-       s.lat,
-       s.lng,
-       s.radius_meters,
-       s.max_accuracy_meters,
-       s.is_default,
-       s.created_at,
-       (
-         select count(*) from public.team_members m
-         where m.current_status = 'in_office' and m.last_office_name = s.name
-       )::int as active_members,
-       (
-         select count(*) from public.attendance_records r
-         where r.office_id = s.id
-       )::int as total_checks
-     from public.geofence_offices s
-     order by s.is_default desc, s.created_at asc`
+export async function getOfficeById(
+  id: string,
+  includeSecret = false
+): Promise<GeofenceOffice | null> {
+  const { rows } = await query<OfficeRow>(
+    `select ${OFFICE_SELECT}
+     from public.geofence_offices
+     where id = $1
+     limit 1`,
+    [id]
   );
-  return rows.map((row) => ({
-    ...mapOffice(row),
-    activeMembers: Number(row.active_members ?? 0),
-    totalChecks: Number(row.total_checks ?? 0),
-  }));
+  if (!rows[0]) return null;
+  if (includeSecret && !rows[0].kiosk_secret) {
+    const newSecret = generateKioskSecret();
+    await query(
+      `update public.geofence_offices set kiosk_secret = $1 where id = $2`,
+      [newSecret, id]
+    );
+    rows[0].kiosk_secret = newSecret;
+  }
+  return mapOffice(rows[0], includeSecret);
 }
 
-export async function createOffice(input: {
-  name: string;
-  code?: string;
-  address: string;
-  lat: number;
-  lng: number;
-  radiusMeters: number;
-  maxAccuracyMeters: number;
-}): Promise<GeofenceOffice> {
-  await seedDatabaseIfEmpty();
+export async function createOffice(
+  orgId: string,
+  input: {
+    name: string;
+    code?: string;
+    address: string;
+    lat: number;
+    lng: number;
+    radiusMeters: number;
+    maxAccuracyMeters: number;
+    timezone?: string;
+  }
+): Promise<GeofenceOffice> {
   const id = `office-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
   const normalizedCode = input.code?.trim().toUpperCase();
+  const kioskSecret = generateKioskSecret();
+  const timezone = input.timezone?.trim() || "Asia/Kolkata";
+
   const { rows } = normalizedCode
     ? await query<OfficeRow>(
         `insert into public.geofence_offices
-           (id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, is_default, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, false, now())
-         returning id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, is_default, created_at`,
+           (id, org_id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, timezone, kiosk_secret, is_default, created_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, false, now())
+         returning ${OFFICE_SELECT}`,
         [
           id,
+          orgId,
           input.name,
           normalizedCode,
           input.address,
@@ -727,31 +325,36 @@ export async function createOffice(input: {
           input.lng,
           input.radiusMeters,
           input.maxAccuracyMeters,
+          timezone,
+          kioskSecret,
         ]
       )
     : await query<OfficeRow>(
         `insert into public.geofence_offices
-           (id, name, address, lat, lng, radius_meters, max_accuracy_meters, is_default, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7, false, now())
-         returning id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, is_default, created_at`,
+           (id, org_id, name, address, lat, lng, radius_meters, max_accuracy_meters, timezone, kiosk_secret, is_default, created_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, false, now())
+         returning ${OFFICE_SELECT}`,
         [
           id,
+          orgId,
           input.name,
           input.address,
           input.lat,
           input.lng,
           input.radiusMeters,
           input.maxAccuracyMeters,
+          timezone,
+          kioskSecret,
         ]
       );
-  return mapOffice(rows[0]);
+  return mapOffice(rows[0], true);
 }
 
 export async function updateOffice(
+  orgId: string,
   id: string,
   patch: Partial<GeofenceOffice>
 ): Promise<GeofenceOffice | null> {
-  await seedDatabaseIfEmpty();
   const sets: string[] = [];
   const params: unknown[] = [];
 
@@ -766,6 +369,10 @@ export async function updateOffice(
   if (typeof patch.address === "string") {
     params.push(patch.address.trim());
     sets.push(`address = $${params.length}`);
+  }
+  if (typeof patch.timezone === "string" && patch.timezone.trim()) {
+    params.push(patch.timezone.trim());
+    sets.push(`timezone = $${params.length}`);
   }
   if (
     typeof patch.lat === "number" &&
@@ -806,37 +413,43 @@ export async function updateOffice(
 
   if (sets.length === 0) {
     const existing = await query<OfficeRow>(
-      "select id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, is_default, created_at from public.geofence_offices where id = $1",
-      [id]
+      `select ${OFFICE_SELECT} from public.geofence_offices where id = $1 and org_id = $2`,
+      [id, orgId]
     );
     return existing.rows[0] ? mapOffice(existing.rows[0]) : null;
   }
 
-  params.push(id);
+  params.push(id, orgId);
   const { rows } = await query<OfficeRow>(
     `update public.geofence_offices
      set ${sets.join(", ")}
-     where id = $${params.length}
-     returning id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, is_default, created_at`,
+     where id = $${params.length - 1} and org_id = $${params.length}
+     returning ${OFFICE_SELECT}`,
     params
   );
   return rows[0] ? mapOffice(rows[0]) : null;
 }
 
 export async function deleteOffice(
+  orgId: string,
   id: string
 ): Promise<{ deleted: true } | { error: string } | { notFound: true }> {
-  await seedDatabaseIfEmpty();
   return withTransaction(async (client) => {
+    // Lock parent organization row to serialize concurrent office deletions
+    await client.query(
+      "select id from public.organizations where id = $1 for update",
+      [orgId]
+    );
     const countRes = await client.query<{ count: string }>(
-      "select count(*)::text as count from public.geofence_offices"
+      "select count(*)::text as count from public.geofence_offices where org_id = $1",
+      [orgId]
     );
     if (Number(countRes.rows[0]?.count ?? 0) <= 1) {
       return { error: "At least one geofence office must remain configured." };
     }
     const delRes = await client.query(
-      "delete from public.geofence_offices where id = $1 returning id",
-      [id]
+      "delete from public.geofence_offices where id = $1 and org_id = $2 returning id",
+      [id, orgId]
     );
     if (delRes.rowCount === 0) {
       return { notFound: true };
@@ -845,24 +458,35 @@ export async function deleteOffice(
   });
 }
 
-export async function listTeam(): Promise<TeamMember[]> {
-  await seedDatabaseIfEmpty();
+export async function listTeam(orgId: string = DEFAULT_ORG_ID): Promise<TeamMember[]> {
   const { rows } = await query<TeamRow>(
-    `select ${TEAM_SELECT} from public.team_members order by app_role desc, name asc`
+    `select ${TEAM_SELECT}
+     from public.team_members
+     where org_id = $1
+     order by app_role desc, name asc`,
+    [orgId]
   );
   return rows.map(mapTeamMember);
 }
 
-export async function getMemberById(id: string): Promise<TeamMember | null> {
-  await seedDatabaseIfEmpty();
-  const { rows } = await query<TeamRow>(
-    `select ${TEAM_SELECT} from public.team_members where id = $1 limit 1`,
-    [id]
-  );
+export async function getMemberById(
+  id: string,
+  orgId?: string
+): Promise<TeamMember | null> {
+  const { rows } = orgId
+    ? await query<TeamRow>(
+        `select ${TEAM_SELECT} from public.team_members where id = $1 and org_id = $2 limit 1`,
+        [id, orgId]
+      )
+    : await query<TeamRow>(
+        `select ${TEAM_SELECT} from public.team_members where id = $1 limit 1`,
+        [id]
+      );
   return rows[0] ? mapTeamMember(rows[0]) : null;
 }
 
 export async function updateMemberAppRole(
+  orgId: string,
   memberId: string,
   appRole: AppRole
 ): Promise<
@@ -870,11 +494,18 @@ export async function updateMemberAppRole(
   | { notFound: true }
   | { error: string }
 > {
-  await seedDatabaseIfEmpty();
   return withTransaction(async (client) => {
+    // Lock parent organization row to prevent concurrent PM demotions leaving 0 PMs
+    await client.query(
+      "select id from public.organizations where id = $1 for update",
+      [orgId]
+    );
     const currentRes = await client.query<TeamRow>(
-      `select ${TEAM_SELECT} from public.team_members where id = $1 for update`,
-      [memberId]
+      `select ${TEAM_SELECT}
+       from public.team_members
+       where id = $1 and org_id = $2
+       for update`,
+      [memberId, orgId]
     );
     if (!currentRes.rows[0]) {
       return { notFound: true };
@@ -885,7 +516,8 @@ export async function updateMemberAppRole(
       appRole === "developer"
     ) {
       const pmCountRes = await client.query<{ count: string }>(
-        "select count(*)::text as count from public.team_members where app_role = 'project_manager'"
+        "select count(*)::text as count from public.team_members where org_id = $1 and app_role = 'project_manager'",
+        [orgId]
       );
       if (Number(pmCountRes.rows[0]?.count ?? 0) <= 1) {
         return {
@@ -897,23 +529,37 @@ export async function updateMemberAppRole(
     const updatedRes = await client.query<TeamRow>(
       `update public.team_members
        set app_role = $1
-       where id = $2
+       where id = $2 and org_id = $3
        returning ${TEAM_SELECT}`,
-      [appRole, memberId]
+      [appRole, memberId, orgId]
     );
     return { member: mapTeamMember(updatedRes.rows[0]) };
   });
 }
 
-export async function listRecords(filters?: {
-  status?: string | null;
-  officeId?: string | null;
-  employeeId?: string | null;
-  q?: string | null;
-}): Promise<AttendanceRecord[]> {
-  await seedDatabaseIfEmpty();
-  const clauses: string[] = ["status = 'verified'"];
-  const params: unknown[] = [];
+export async function listRecords(
+  orgId: string = DEFAULT_ORG_ID,
+  filters?: {
+    status?: string | null;
+    officeId?: string | null;
+    employeeId?: string | null;
+    q?: string | null;
+  }
+): Promise<AttendanceRecord[]> {
+  const clauses: string[] = ["org_id = $1"];
+  const params: unknown[] = [orgId];
+
+  const statusFilter = filters?.status?.trim();
+  if (
+    statusFilter === "verified" ||
+    statusFilter === "rejected" ||
+    statusFilter === "low_accuracy"
+  ) {
+    params.push(statusFilter);
+    clauses.push(`status = $${params.length}`);
+  } else if (statusFilter !== "all") {
+    clauses.push("status = 'verified'");
+  }
 
   if (filters?.employeeId) {
     params.push(filters.employeeId);
@@ -928,15 +574,14 @@ export async function listRecords(filters?: {
     params.push(`%${q}%`);
     const idx = params.length;
     clauses.push(
-      `(employee_name ilike $${idx} or office_name ilike $${idx} or coalesce(note, '') ilike $${idx} or coalesce(reason, '') ilike $${idx})`
+      `(employee_name ilike $${idx} or office_name ilike $${idx} or coalesce(reason, '') ilike $${idx})`
     );
   }
 
-  const where = clauses.length > 0 ? `where ${clauses.join(" and ")}` : "";
   const { rows } = await query<RecordRow>(
-    `select id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, note, reason
+    `select ${RECORD_SELECT}
      from public.attendance_records
-     ${where}
+     where ${clauses.join(" and ")}
      order by "timestamp" desc`,
     params
   );
@@ -944,28 +589,30 @@ export async function listRecords(filters?: {
 }
 
 export async function recordAttendanceCheck(input: {
+  orgId: string;
   employeeId: string;
   officeId: string;
   type: CheckType;
   lat: number;
   lng: number;
   accuracyMeters: number;
-  source: "gps" | "simulated";
-  note?: string;
+  source: AttendanceSource;
 }): Promise<
   | { notFound: true }
+  | { notFound: false; conflict: string; record: null; validation: null }
   | {
       notFound: false;
+      conflict?: undefined;
       record: AttendanceRecord | null;
       validation: GeoValidationResult;
     }
 > {
-  await seedDatabaseIfEmpty();
-
   return withTransaction(async (client) => {
     const officeRes = await client.query<OfficeRow>(
-      "select id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, is_default, created_at from public.geofence_offices where id = $1",
-      [input.officeId]
+      `select ${OFFICE_SELECT}
+       from public.geofence_offices
+       where id = $1 and org_id = $2`,
+      [input.officeId, input.orgId]
     );
     if (!officeRes.rows[0]) {
       return { notFound: true as const };
@@ -973,16 +620,34 @@ export async function recordAttendanceCheck(input: {
     const office = mapOffice(officeRes.rows[0]);
 
     const userRes = await client.query<TeamRow>(
-      `select ${TEAM_SELECT} from public.team_members where id = $1 for update`,
-      [input.employeeId]
+      `select ${TEAM_SELECT}
+       from public.team_members
+       where id = $1 and org_id = $2
+       for update`,
+      [input.employeeId, input.orgId]
     );
     if (!userRes.rows[0]) {
       return { notFound: true as const };
     }
     const user = mapTeamMember(userRes.rows[0]);
 
-    // Authoritative server-side geofence validation: never record attendance
-    // when the user is outside the office boundary or signal accuracy is too low.
+    if (input.type === "check_in" && user.currentStatus === "in_office") {
+      return {
+        notFound: false as const,
+        conflict: "You are already checked in. Please check out first.",
+        record: null,
+        validation: null,
+      };
+    }
+    if (input.type === "check_out" && user.currentStatus !== "in_office") {
+      return {
+        notFound: false as const,
+        conflict: "You are not currently checked in.",
+        record: null,
+        validation: null,
+      };
+    }
+
     const validation = validateLocationAgainstOffice(
       {
         lat: input.lat,
@@ -996,16 +661,17 @@ export async function recordAttendanceCheck(input: {
       return { notFound: false as const, record: null, validation };
     }
 
-    const recordId = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const recordId = `rec-${crypto.randomUUID()}`;
     const nowIso = new Date().toISOString();
 
     const insertRes = await client.query<RecordRow>(
       `insert into public.attendance_records
-         (id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, note, reason)
+         (id, org_id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, reason)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-       returning id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, note, reason`,
+       returning ${RECORD_SELECT}`,
       [
         recordId,
+        input.orgId,
         user.id,
         user.name,
         user.role,
@@ -1020,7 +686,6 @@ export async function recordAttendanceCheck(input: {
         Number(input.lat.toFixed(6)),
         Number(input.lng.toFixed(6)),
         input.source,
-        input.note || null,
         validation.reason,
       ]
     );
@@ -1033,10 +698,397 @@ export async function recordAttendanceCheck(input: {
            last_check_time = $2,
            last_office_name = $3,
            last_distance_meters = $4
-       where id = $5`,
-      [nextStatus, record.timestamp, office.name, validation.distanceMeters, user.id]
+       where id = $5 and org_id = $6`,
+      [
+        nextStatus,
+        record.timestamp,
+        office.name,
+        validation.distanceMeters,
+        user.id,
+        input.orgId,
+      ]
     );
 
-    return { notFound: false as const, record, validation };
+    return {
+      notFound: false as const,
+      record,
+      validation,
+    };
   });
+}
+
+export async function recordKioskAttendanceCheck(input: {
+  orgId: string;
+  employeeId: string;
+  officeId: string;
+  type: CheckType;
+}): Promise<
+  | { notFound: true }
+  | { notFound: false; conflict: string }
+  | { notFound: false; conflict?: undefined; record: AttendanceRecord }
+> {
+  return withTransaction(async (client) => {
+    const officeRes = await client.query<OfficeRow>(
+      `select ${OFFICE_SELECT}
+       from public.geofence_offices
+       where id = $1 and org_id = $2`,
+      [input.officeId, input.orgId]
+    );
+    if (!officeRes.rows[0]) return { notFound: true as const };
+    const office = mapOffice(officeRes.rows[0]);
+
+    const userRes = await client.query<TeamRow>(
+      `select ${TEAM_SELECT}
+       from public.team_members
+       where id = $1 and org_id = $2
+       for update`,
+      [input.employeeId, input.orgId]
+    );
+    if (!userRes.rows[0]) return { notFound: true as const };
+    const user = mapTeamMember(userRes.rows[0]);
+
+    if (input.type === "check_in" && user.currentStatus === "in_office") {
+      return {
+        notFound: false as const,
+        conflict: "You are already checked in. Please check out first.",
+      };
+    }
+    if (input.type === "check_out" && user.currentStatus !== "in_office") {
+      return {
+        notFound: false as const,
+        conflict: "You are not currently checked in.",
+      };
+    }
+
+    const recordId = `rec-${crypto.randomUUID()}`;
+    const nowIso = new Date().toISOString();
+    const reason = `Verified via rotating reception QR kiosk at ${office.name}.`;
+
+    const insertRes = await client.query<RecordRow>(
+      `insert into public.attendance_records
+         (id, org_id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, reason)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'verified', 0, $10, 0, $11, $12, 'qr_kiosk', $13)
+       returning ${RECORD_SELECT}`,
+      [
+        recordId,
+        input.orgId,
+        user.id,
+        user.name,
+        user.role,
+        office.id,
+        office.name,
+        input.type,
+        nowIso,
+        office.radiusMeters,
+        office.lat,
+        office.lng,
+        reason,
+      ]
+    );
+    const record = mapRecord(insertRes.rows[0]);
+
+    const nextStatus = input.type === "check_in" ? "in_office" : "clocked_out";
+    await client.query(
+      `update public.team_members
+       set current_status = $1,
+           last_check_time = $2,
+           last_office_name = $3,
+           last_distance_meters = 0
+       where id = $4 and org_id = $5`,
+      [nextStatus, record.timestamp, office.name, user.id, input.orgId]
+    );
+
+    return { notFound: false as const, record };
+  });
+}
+
+export async function getActiveSessionForUser(
+  orgId: string,
+  employeeId: string
+): Promise<AttendanceRecord | null> {
+  const { rows } = await query<RecordRow>(
+    `select ${RECORD_SELECT}
+     from public.attendance_records
+     where org_id = $1 and employee_id = $2 and status = 'verified'
+     order by "timestamp" desc
+     limit 1`,
+    [orgId, employeeId]
+  );
+  const latest = rows[0] ? mapRecord(rows[0]) : null;
+  return latest && latest.type === "check_in" ? latest : null;
+}
+
+export async function getTeamPresenceMetrics(
+  orgId: string,
+  isPm: boolean,
+  currentUserStatus: TeamMember["currentStatus"]
+): Promise<{ inOfficeCount: number; totalTeamCount: number; officeCount: number }> {
+  const [teamAgg, officeAgg] = await Promise.all([
+    isPm
+      ? query<{ in_office: string; total: string }>(
+          `select
+             count(*) filter (where current_status = 'in_office')::text as in_office,
+             count(*)::text as total
+           from public.team_members
+           where org_id = $1`,
+          [orgId]
+        )
+      : Promise.resolve({
+          rows: [
+            {
+              in_office: currentUserStatus === "in_office" ? "1" : "0",
+              total: "1",
+            },
+          ],
+        }),
+    query<{ count: string }>(
+      "select count(*)::text as count from public.geofence_offices where org_id = $1",
+      [orgId]
+    ),
+  ]);
+
+  return {
+    inOfficeCount: Number(teamAgg.rows[0]?.in_office ?? 0),
+    totalTeamCount: Number(teamAgg.rows[0]?.total ?? 0),
+    officeCount: Number(officeAgg.rows[0]?.count ?? 0),
+  };
+}
+
+export async function getWeeklyHoursForUser(
+  orgId: string,
+  employeeId: string
+): Promise<number> {
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - 6);
+  weekStart.setHours(0, 0, 0, 0);
+
+  const { rows } = await query<{ type: CheckType; timestamp: Date | string }>(
+    `select type, "timestamp"
+     from public.attendance_records
+     where org_id = $1 and employee_id = $2 and status = 'verified' and "timestamp" >= $3
+     order by "timestamp" asc`,
+    [orgId, employeeId, weekStart.toISOString()]
+  );
+
+  let weeklyMs = 0;
+  let openIn: number | null = null;
+  for (const r of rows) {
+    const t = new Date(r.timestamp).getTime();
+    if (r.type === "check_in") {
+      openIn = t;
+    } else if (r.type === "check_out" && openIn !== null) {
+      weeklyMs += Math.max(0, t - openIn);
+      openIn = null;
+    }
+  }
+  if (openIn !== null) {
+    weeklyMs += Math.max(0, Date.now() - openIn);
+  }
+  return weeklyMs;
+}
+
+export async function getPassRateMetrics(
+  orgId: string,
+  employeeId?: string | null
+): Promise<{
+  verificationRate: number;
+  flaggedTodayCount: number;
+  verifiedTodayCount: number;
+}> {
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  const params: unknown[] = [orgId, todayStart.toISOString()];
+  const userClause = employeeId ? `and employee_id = $3` : "";
+  if (employeeId) params.push(employeeId);
+
+  const { rows } = await query<{
+    total: string;
+    verified: string;
+    verified_today: string;
+    flagged_today: string;
+  }>(
+    `select
+       count(*)::text as total,
+       count(*) filter (where status = 'verified')::text as verified,
+       count(*) filter (where status = 'verified' and "timestamp" >= $2)::text as verified_today,
+       count(*) filter (where status <> 'verified' and "timestamp" >= $2)::text as flagged_today
+     from public.attendance_records
+     where org_id = $1 ${userClause}`,
+    params
+  );
+
+  const total = Number(rows[0]?.total ?? 0);
+  const verified = Number(rows[0]?.verified ?? 0);
+  return {
+    verificationRate: Math.round((verified / (total || 1)) * 100),
+    verifiedTodayCount: Number(rows[0]?.verified_today ?? 0),
+    flaggedTodayCount: Number(rows[0]?.flagged_today ?? 0),
+  };
+}
+
+export async function getTeamMonthlyStats(
+  orgId: string,
+  monthKey: string
+): Promise<
+  Record<
+    string,
+    { daysPresent: number; totalMs: number; checkIns: number; checkOuts: number }
+  >
+> {
+  const [yearStr, monthStr] = monthKey.split("-");
+  const year = Number(yearStr);
+  const monthIndex = Number(monthStr) - 1;
+  const start = new Date(Date.UTC(year, monthIndex, 1) - 86_400_000);
+  const end = new Date(Date.UTC(year, monthIndex + 1, 1) + 86_400_000);
+
+  const { rows } = await query<{
+    employee_id: string;
+    type: CheckType;
+    timestamp: Date | string;
+  }>(
+    `select employee_id, type, "timestamp"
+     from public.attendance_records
+     where org_id = $1
+       and status = 'verified'
+       and "timestamp" >= $2
+       and "timestamp" < $3
+     order by "timestamp" asc`,
+    [orgId, start.toISOString(), end.toISOString()]
+  );
+
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const nowMs = now.getTime();
+
+  const byEmployee = new Map<
+    string,
+    Array<{ type: CheckType; timestamp: string; dateKey: string }>
+  >();
+
+  for (const row of rows) {
+    const d = row.timestamp instanceof Date ? row.timestamp : new Date(row.timestamp);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (key.slice(0, 7) !== monthKey) continue;
+    const list = byEmployee.get(row.employee_id);
+    const item = { type: row.type, timestamp: d.toISOString(), dateKey: key };
+    if (list) list.push(item);
+    else byEmployee.set(row.employee_id, [item]);
+  }
+
+  const result: Record<
+    string,
+    { daysPresent: number; totalMs: number; checkIns: number; checkOuts: number }
+  > = {};
+
+  for (const [employeeId, empRecords] of byEmployee.entries()) {
+    const byDate = new Map<string, Array<{ type: CheckType; ms: number }>>();
+    let checkIns = 0;
+    let checkOuts = 0;
+    for (const r of empRecords) {
+      if (r.type === "check_in") checkIns++;
+      else if (r.type === "check_out") checkOuts++;
+      const ms = new Date(r.timestamp).getTime();
+      const dayList = byDate.get(r.dateKey);
+      if (dayList) dayList.push({ type: r.type, ms });
+      else byDate.set(r.dateKey, [{ type: r.type, ms }]);
+    }
+
+    let totalMs = 0;
+    for (const [dateKey, dayList] of byDate.entries()) {
+      let openInMs: number | null = null;
+      for (const r of dayList) {
+        if (r.type === "check_in") {
+          openInMs = r.ms;
+        } else if (r.type === "check_out" && openInMs !== null) {
+          totalMs += Math.max(0, r.ms - openInMs);
+          openInMs = null;
+        }
+      }
+      if (openInMs !== null && dateKey === todayKey) {
+        totalMs += Math.max(0, nowMs - openInMs);
+      }
+    }
+
+    result[employeeId] = {
+      daysPresent: byDate.size,
+      totalMs,
+      checkIns,
+      checkOuts,
+    };
+  }
+
+  return result;
+}
+
+export async function listRecentRecords(
+  orgId: string,
+  limit = 5,
+  employeeId?: string | null
+): Promise<AttendanceRecord[]> {
+  const params: unknown[] = [orgId];
+  const clauses = ["org_id = $1", "status = 'verified'"];
+  if (employeeId) {
+    params.push(employeeId);
+    clauses.push(`employee_id = $${params.length}`);
+  }
+  params.push(limit);
+
+  const { rows } = await query<RecordRow>(
+    `select ${RECORD_SELECT}
+     from public.attendance_records
+     where ${clauses.join(" and ")}
+     order by "timestamp" desc
+     limit $${params.length}`,
+    params
+  );
+  return rows.map(mapRecord);
+}
+
+export async function listRecentRecordsForOffice(
+  officeId: string,
+  limit = 6
+): Promise<AttendanceRecord[]> {
+  const { rows } = await query<RecordRow>(
+    `select ${RECORD_SELECT}
+     from public.attendance_records
+     where office_id = $1 and status = 'verified'
+     order by "timestamp" desc
+     limit $2`,
+    [officeId, limit]
+  );
+  return rows.map(mapRecord);
+}
+
+export async function getOfficeStatsMap(
+  orgId: string
+): Promise<Record<string, { activeMembers: number; totalChecks: number }>> {
+  const { rows } = await query<{
+    id: string;
+    active_members: string | number;
+    total_checks: string | number;
+  }>(
+    `select
+       s.id,
+       (
+         select count(*) from public.team_members m
+         where m.org_id = $1 and m.current_status = 'in_office' and m.last_office_name = s.name
+       )::int as active_members,
+       (
+         select count(*) from public.attendance_records r
+         where r.org_id = $1 and r.office_id = s.id
+       )::int as total_checks
+     from public.geofence_offices s
+     where s.org_id = $1`,
+    [orgId]
+  );
+
+  const map: Record<string, { activeMembers: number; totalChecks: number }> = {};
+  for (const row of rows) {
+    map[row.id] = {
+      activeMembers: Number(row.active_members ?? 0),
+      totalChecks: Number(row.total_checks ?? 0),
+    };
+  }
+  return map;
 }

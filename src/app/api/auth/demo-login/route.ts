@@ -1,14 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
-import { DEMO_ACCOUNTS, DEMO_SESSION_COOKIE } from "@/lib/auth";
+import {
+  DEMO_ACCOUNTS,
+  DEMO_SESSION_COOKIE,
+  isDemoLoginEnabled,
+} from "@/lib/auth";
 import { getMemberById } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
-  let body: { provider?: string };
+  if (!isDemoLoginEnabled()) {
+    return NextResponse.json({ error: "Demo login is disabled." }, { status: 404 });
+  }
+
+  let rawBody: unknown;
   try {
-    body = (await request.json()) as { provider?: string };
+    rawBody = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
+
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return NextResponse.json({ error: "Invalid JSON object." }, { status: 400 });
+  }
+  const body = rawBody as { provider?: unknown };
 
   const memberId =
     body.provider === "google"

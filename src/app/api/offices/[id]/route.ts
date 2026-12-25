@@ -18,7 +18,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  const updated = await updateOffice(id, body);
+  const updated = await updateOffice(auth.user.orgId, id, body);
   if (!updated) {
     return NextResponse.json({ error: "Office not found." }, { status: 404 });
   }
@@ -33,10 +33,10 @@ export async function DELETE(
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id } = await context.params;
-  const result = await deleteOffice(id);
+  const result = await deleteOffice(auth.user.orgId, id);
 
   if ("error" in result) {
-    return NextResponse.json({ error: result.error }, { status: 400 });
+    return NextResponse.json({ error: result.error }, { status: 409 });
   }
   if ("notFound" in result) {
     return NextResponse.json({ error: "Office not found." }, { status: 404 });

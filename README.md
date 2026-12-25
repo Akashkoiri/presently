@@ -8,7 +8,7 @@ Location-verified workplace attendance tracking with real-time server-side geofe
 - **Server-side geofence validation** — Verifies coordinates, radius, and GPS accuracy on the backend (`verified`, `rejected`, or `low_accuracy`). Supports both live GPS and simulated coordinates.
 - **Geofence offices** — View and manage office locations with configurable coordinates, allowed radius, and max GPS accuracy thresholds.
 - **Attendance log** — Review timestamped check-in/check-out records along with verification status, distance, accuracy, and source.
-- **Team roster (Project Managers)** — Role-based access for project managers to monitor team status (`in_office`, `clocked_out`, `flagged`, `pending`) and manage roster details.
+- **Team (Project Managers)** — Role-based access for project managers to monitor team status (`in_office`, `clocked_out`, `flagged`, `pending`) and manage team members.
 - **Authentication** — Supabase Auth integration (OAuth callback flow) plus quick demo accounts for **Project Manager** and **Developer** roles.
 - **Theme support** — Light, dark, and system theme toggle.
 
@@ -27,7 +27,7 @@ Location-verified workplace attendance tracking with real-time server-side geofe
 | `/` | Check-in desk with live geofence radar | Authenticated |
 | `/history` | Attendance log and verification history | Authenticated |
 | `/offices` | Geofence office configurations | Authenticated |
-| `/team` | Team roster and live status monitoring | Project Manager |
+| `/team` | Team and live status monitoring | Project Manager |
 | `/login` | Sign-in page | Public |
 
 ## Getting Started
@@ -80,7 +80,7 @@ src/
 │   ├── history/        # Attendance log page
 │   ├── login/          # Sign-in page
 │   ├── offices/        # Geofence offices page
-│   ├── team/           # Team roster page (PM only)
+│   ├── team/           # Team page (PM only)
 │   └── page.tsx        # Check-in desk
 ├── components/         # Feature views, shell, radar, UI primitives
 └── lib/                # Auth, database, geofence math, store, Supabase clients, types

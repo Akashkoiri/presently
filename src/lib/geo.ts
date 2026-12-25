@@ -27,8 +27,9 @@ export function haversineDistanceMeters(
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(rLat1) * Math.cos(rLat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const clampedA = Math.min(1, Math.max(0, a));
 
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const c = 2 * Math.atan2(Math.sqrt(clampedA), Math.sqrt(1 - clampedA));
   return EARTH_RADIUS_METERS * c;
 }
 
@@ -61,6 +62,41 @@ export function validateLocationAgainstOffice(
   point: GeoPoint,
   office: GeofenceOffice
 ): GeoValidationResult {
+  if (
+    !Number.isFinite(point.lat) ||
+    !Number.isFinite(point.lng) ||
+    point.lat < -90 ||
+    point.lat > 90 ||
+    point.lng < -180 ||
+    point.lng > 180
+  ) {
+    return {
+      status: "rejected",
+      distanceMeters: 0,
+      bearingDeg: 0,
+      radiusMeters: office.radiusMeters,
+      accuracyMeters: 0,
+      maxAccuracyMeters: office.maxAccuracyMeters,
+      reason: "Invalid GPS coordinates received.",
+    };
+  }
+
+  if (!Number.isFinite(point.accuracyMeters) || point.accuracyMeters < 0) {
+    return {
+      status: "low_accuracy",
+      distanceMeters: Math.round(
+        haversineDistanceMeters(office.lat, office.lng, point.lat, point.lng)
+      ),
+      bearingDeg: Math.round(
+        calculateBearingDeg(office.lat, office.lng, point.lat, point.lng)
+      ),
+      radiusMeters: office.radiusMeters,
+      accuracyMeters: 0,
+      maxAccuracyMeters: office.maxAccuracyMeters,
+      reason: "GPS accuracy reading is invalid or unavailable.",
+    };
+  }
+
   const rawDistance = haversineDistanceMeters(
     office.lat,
     office.lng,
@@ -71,7 +107,7 @@ export function validateLocationAgainstOffice(
   const bearingDeg = Math.round(
     calculateBearingDeg(office.lat, office.lng, point.lat, point.lng)
   );
-  const accuracyMeters = Math.max(0, Math.round(point.accuracyMeters));
+  const accuracyMeters = Math.round(point.accuracyMeters);
 
   if (accuracyMeters > office.maxAccuracyMeters) {
     return {

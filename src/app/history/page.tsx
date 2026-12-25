@@ -1,5 +1,10 @@
+import { Suspense } from "react";
 import { HistoryView } from "@/components/history-view";
 
 export default function HistoryPage() {
-  return <HistoryView />;
+  return (
+    <Suspense>
+      <HistoryView />
+    </Suspense>
+  );
 }
