@@ -11,8 +11,8 @@ export const DEMO_SESSION_COOKIE = "presently_demo_member";
 export const ACTIVE_ORG_COOKIE = "presently_org_id";
 
 export const DEMO_ACCOUNTS = {
-  google: "emp-akash", // Project Manager
-  github: "emp-meera", // Developer
+  google: "EMP001", // Project Manager
+  github: "EMP004", // Developer
 } as const;
 
 export function isDemoLoginEnabled(): boolean {

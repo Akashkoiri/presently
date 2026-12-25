@@ -12,6 +12,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
             staleTime: 30 * 1000,
             gcTime: 10 * 60 * 1000,
             refetchOnWindowFocus: false,
+            refetchOnReconnect: true,
             retry: (failureCount, error) => {
               // Never retry client errors (4xx)
               if (

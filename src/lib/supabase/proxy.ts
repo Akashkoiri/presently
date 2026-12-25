@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_PATHS = ["/login", "/auth/callback", "/offline"];
 const DEMO_SESSION_COOKIE = "presently_demo_member";
-const ALLOWED_DEMO_IDS = new Set(["emp-akash", "emp-meera"]);
+const ALLOWED_DEMO_IDS = new Set(["EMP001", "EMP004"]);
 
 function isDemoAllowed(): boolean {
   return (

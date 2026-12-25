@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireProjectManager } from "@/lib/auth";
-import { query } from "@/lib/db";
+import { getPrisma } from "@/lib/prisma";
 import { deliverWebhook } from "@/lib/webhooks";
 
 export async function POST(
@@ -11,27 +11,24 @@ export async function POST(
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
 
-  const { rows } = await query<{
-    id: string;
-    org_id: string;
-    name: string;
-    url: string;
-    secret: string;
-    events: string[];
-    active: boolean;
-  }>(
-    `select id, org_id, name, url, secret, events, active
-     from public.webhooks
-     where id = $1 and org_id = $2
-     limit 1`,
-    [id, auth.user.orgId]
-  );
+  const webhook = await getPrisma().webhook.findFirst({
+    where: { id, orgId: auth.user.orgId },
+    select: {
+      id: true,
+      orgId: true,
+      name: true,
+      url: true,
+      secret: true,
+      events: true,
+      active: true,
+    },
+  });
 
-  if (!rows[0]) {
+  if (!webhook) {
     return NextResponse.json({ error: "Webhook not found." }, { status: 404 });
   }
 
-  const delivery = await deliverWebhook(rows[0], "webhook.test", {
+  const delivery = await deliverWebhook(webhook, "webhook.test", {
     message: "Test webhook delivery from Presently.",
     triggeredBy: auth.user.email,
   });

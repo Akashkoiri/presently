@@ -3,11 +3,20 @@ import { requireAuth } from "@/lib/auth";
 import { recordAttendanceCheck } from "@/lib/store";
 import { getOrganizationById } from "@/lib/orgs";
 import { dispatchWebhookEvent } from "@/lib/webhooks";
+import { checkRateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import type { CheckType } from "@/lib/types";
 
 export async function POST(request: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+
+  const rl = await checkRateLimitAsync(`attendance-check:${auth.user.id}`, {
+    limit: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return rateLimitExceededResponse(rl);
+  }
 
   let rawBody: unknown;
   try {

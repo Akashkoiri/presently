@@ -1,6 +1,5 @@
 import crypto from "crypto";
-import type { PoolClient } from "pg";
-import { query, withTransaction } from "./db";
+import { getPrisma } from "./prisma";
 import type {
   AppRole,
   AttendanceRecord,
@@ -11,6 +10,12 @@ import type {
   TeamMember,
   VerificationStatus,
 } from "./types";
+import type {
+  AttendanceRecord as PrismaAttendanceRecord,
+  GeofenceOffice as PrismaGeofenceOffice,
+  Prisma,
+  TeamMember as PrismaTeamMember,
+} from "@prisma/client";
 import { validateLocationAgainstOffice } from "./geo";
 import { generateKioskSecret } from "./kiosk";
 
@@ -23,144 +28,82 @@ function deriveInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-interface OfficeRow {
-  id: string;
-  org_id: string;
-  name: string;
-  code: string;
-  address: string;
-  lat: number;
-  lng: number;
-  radius_meters: number;
-  max_accuracy_meters: number;
-  timezone: string;
-  kiosk_secret: string | null;
-  is_default: boolean;
-  created_at: Date | string;
-}
-
-interface TeamRow {
-  id: string;
-  org_id: string;
-  name: string;
-  initials: string;
-  role: string;
-  app_role: AppRole;
-  department: string;
-  email: string;
-  default_office_id: string | null;
-  current_status: TeamMember["currentStatus"];
-  last_check_time: Date | string | null;
-  last_office_name: string | null;
-  last_distance_meters: number | null;
-}
-
-interface RecordRow {
-  id: string;
-  org_id: string;
-  employee_id: string;
-  employee_name: string;
-  employee_role: string;
-  office_id: string | null;
-  office_name: string;
-  type: CheckType;
-  timestamp: Date | string;
-  status: VerificationStatus;
-  distance_meters: number;
-  radius_meters: number;
-  accuracy_meters: number;
-  lat: number;
-  lng: number;
-  source: AttendanceSource;
-  reason: string | null;
-}
-
-const OFFICE_SELECT =
-  "id, org_id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, timezone, kiosk_secret, is_default, created_at";
-
-const TEAM_SELECT =
-  "id, org_id, name, initials, role, app_role, department, email, default_office_id, current_status, last_check_time, last_office_name, last_distance_meters";
-
-const RECORD_SELECT =
-  'id, org_id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, reason';
-
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-function mapOffice(row: OfficeRow, includeSecret = false): GeofenceOffice {
+function mapOffice(row: PrismaGeofenceOffice, includeSecret = false): GeofenceOffice {
   return {
     id: row.id,
-    orgId: row.org_id,
+    orgId: row.orgId,
     name: row.name,
     code: row.code,
     address: row.address,
     lat: row.lat,
     lng: row.lng,
-    radiusMeters: row.radius_meters,
-    maxAccuracyMeters: row.max_accuracy_meters,
+    radiusMeters: row.radiusMeters,
+    maxAccuracyMeters: row.maxAccuracyMeters,
     timezone: row.timezone || "Asia/Kolkata",
-    ...(includeSecret && row.kiosk_secret ? { kioskSecret: row.kiosk_secret } : {}),
-    ...(row.is_default ? { isDefault: true } : {}),
-    createdAt: toIso(row.created_at),
+    ...(includeSecret && row.kioskSecret ? { kioskSecret: row.kioskSecret } : {}),
+    ...(row.isDefault ? { isDefault: true } : {}),
+    createdAt: toIso(row.createdAt),
   };
 }
 
-function mapTeamMember(row: TeamRow): TeamMember {
+function mapTeamMember(row: PrismaTeamMember): TeamMember {
   return {
     id: row.id,
-    orgId: row.org_id,
+    orgId: row.orgId,
     name: row.name,
     initials: row.initials,
     role: row.role,
-    appRole: row.app_role === "project_manager" ? "project_manager" : "developer",
+    appRole: row.appRole === "project_manager" ? "project_manager" : "developer",
     department: row.department,
     email: row.email,
-    defaultOfficeId: row.default_office_id ?? "",
-    currentStatus: row.current_status,
-    ...(row.last_check_time ? { lastCheckTime: toIso(row.last_check_time) } : {}),
-    ...(row.last_office_name ? { lastOfficeName: row.last_office_name } : {}),
-    ...(row.last_distance_meters !== null
-      ? { lastDistanceMeters: row.last_distance_meters }
+    defaultOfficeId: row.defaultOfficeId ?? "",
+    currentStatus: row.currentStatus as TeamMember["currentStatus"],
+    ...(row.lastCheckTime ? { lastCheckTime: toIso(row.lastCheckTime) } : {}),
+    ...(row.lastOfficeName ? { lastOfficeName: row.lastOfficeName } : {}),
+    ...(row.lastDistanceMeters !== null
+      ? { lastDistanceMeters: row.lastDistanceMeters }
       : {}),
   };
 }
 
-function mapRecord(row: RecordRow): AttendanceRecord {
+function mapRecord(row: PrismaAttendanceRecord): AttendanceRecord {
   return {
     id: row.id,
-    orgId: row.org_id,
-    employeeId: row.employee_id,
-    employeeName: row.employee_name,
-    employeeRole: row.employee_role,
-    officeId: row.office_id ?? "",
-    officeName: row.office_name,
-    type: row.type,
+    orgId: row.orgId,
+    employeeId: row.employeeId,
+    employeeName: row.employeeName,
+    employeeRole: row.employeeRole,
+    officeId: row.officeId ?? "",
+    officeName: row.officeName,
+    type: row.type as CheckType,
     timestamp: toIso(row.timestamp),
-    status: row.status,
-    distanceMeters: row.distance_meters,
-    radiusMeters: row.radius_meters,
-    accuracyMeters: row.accuracy_meters,
+    status: row.status as VerificationStatus,
+    distanceMeters: row.distanceMeters,
+    radiusMeters: row.radiusMeters,
+    accuracyMeters: row.accuracyMeters,
     coords: {
       lat: row.lat,
       lng: row.lng,
     },
-    source: row.source,
+    source: row.source as AttendanceSource,
     ...(row.reason ? { reason: row.reason } : {}),
   };
 }
 
-export async function seedDatabaseIfEmpty(client?: PoolClient): Promise<void> {
-  // Migration handles seeding org-default; keep this as a fast no-op check
-  // so existing callers stay compatible.
-  if (client) {
-    await client.query(
-      `insert into public.organizations (id, name, slug)
-       values ($1, 'Presently HQ', 'presently-hq')
-       on conflict (id) do nothing`,
-      [DEFAULT_ORG_ID]
-    );
-  }
+export async function seedDatabaseIfEmpty(): Promise<void> {
+  await getPrisma().organization.upsert({
+    where: { id: DEFAULT_ORG_ID },
+    create: {
+      id: DEFAULT_ORG_ID,
+      name: "Presently HQ",
+      slug: "presently-hq",
+    },
+    update: {},
+  });
 }
 
 export async function resolveMemberForAuthUser(input: {
@@ -173,84 +116,81 @@ export async function resolveMemberForAuthUser(input: {
   const normalizedEmail = input.email.trim().toLowerCase();
   const allowCreate = input.allowCreate !== false;
 
-  return withTransaction(async (client) => {
-    // 1. Respect preferredOrgId switch if user belongs to that org by auth_user_id or unlinked email
+  return getPrisma().$transaction(async (tx) => {
+    // 1. Respect preferredOrgId switch if user belongs to that org by authUserId or unlinked email
     if (input.preferredOrgId) {
-      const preferred = await client.query<TeamRow>(
-        `select ${TEAM_SELECT}
-         from public.team_members
-         where org_id = $1 and (auth_user_id = $2 or (lower(email) = $3 and auth_user_id is null))
-         limit 1`,
-        [input.preferredOrgId, input.id, normalizedEmail]
-      );
-      if (preferred.rows[0]) {
-        return mapTeamMember(preferred.rows[0]);
+      const preferred = await tx.teamMember.findFirst({
+        where: {
+          orgId: input.preferredOrgId,
+          OR: [
+            { authUserId: input.id },
+            {
+              email: { equals: normalizedEmail, mode: "insensitive" },
+              authUserId: null,
+            },
+          ],
+        },
+      });
+      if (preferred) {
+        return mapTeamMember(preferred);
       }
       if (!allowCreate) return null;
     }
 
-    // 2. Existing linked auth_user_id
-    const linked = await client.query<TeamRow>(
-      `select ${TEAM_SELECT} from public.team_members where auth_user_id = $1 limit 1`,
-      [input.id]
-    );
-    if (linked.rows[0]) {
-      return mapTeamMember(linked.rows[0]);
+    // 2. Existing linked authUserId
+    const linked = await tx.teamMember.findFirst({
+      where: { authUserId: input.id },
+    });
+    if (linked) {
+      return mapTeamMember(linked);
     }
 
     // 3. Link oldest pending invited member by email deterministically
-    const byEmail = await client.query<TeamRow>(
-      `update public.team_members
-       set auth_user_id = $1
-       where id = (
-         select id from public.team_members
-         where lower(email) = $2 and auth_user_id is null
-         order by created_at asc
-         limit 1
-       )
-       returning ${TEAM_SELECT}`,
-      [input.id, normalizedEmail]
-    );
-    if (byEmail.rows[0]) {
-      return mapTeamMember(byEmail.rows[0]);
+    const invite = await tx.teamMember.findFirst({
+      where: {
+        email: { equals: normalizedEmail, mode: "insensitive" },
+        authUserId: null,
+      },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    });
+    if (invite) {
+      const linkedInvite = await tx.teamMember.update({
+        where: { id: invite.id },
+        data: { authUserId: input.id },
+      });
+      return mapTeamMember(linkedInvite);
     }
 
     if (!allowCreate) return null;
 
     // 4. First-time sign-in: provision in default org
-    const defaultOfficeRes = await client.query<{ id: string }>(
-      `select id from public.geofence_offices
-       where org_id = $1
-       order by is_default desc, created_at asc
-       limit 1`,
-      [DEFAULT_ORG_ID]
-    );
-    const defaultOfficeId = defaultOfficeRes.rows[0]?.id ?? null;
+    const defaultOffice = await tx.geofenceOffice.findFirst({
+      where: { orgId: DEFAULT_ORG_ID },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+      select: { id: true },
+    });
 
     const fallbackName =
       input.name?.trim() ||
       normalizedEmail.split("@")[0].replace(/[._-]+/g, " ") ||
       "Team Member";
-    const memberId = `emp-${input.id.slice(0, 8)}-${Math.random()
-      .toString(36)
-      .slice(2, 5)}`;
 
-    const inserted = await client.query<TeamRow>(
-      `insert into public.team_members
-         (id, org_id, auth_user_id, name, initials, role, app_role, department, email, default_office_id, current_status)
-       values ($1, $2, $3, $4, $5, 'Developer', 'developer', 'Engineering', $6, $7, 'pending')
-       returning ${TEAM_SELECT}`,
-      [
-        memberId,
-        DEFAULT_ORG_ID,
-        input.id,
-        fallbackName,
-        deriveInitials(fallbackName),
-        normalizedEmail,
-        defaultOfficeId,
-      ]
-    );
-    return mapTeamMember(inserted.rows[0]);
+    const inserted = await tx.teamMember.create({
+      data: {
+        orgId: DEFAULT_ORG_ID,
+        authUserId: input.id,
+        name: fallbackName,
+        initials: deriveInitials(fallbackName),
+        role: "Developer",
+        appRole: "developer",
+        department: "Engineering",
+        email: normalizedEmail,
+        defaultOfficeId: defaultOffice?.id ?? null,
+        currentStatus: "pending",
+      },
+    });
+    return mapTeamMember(inserted);
   });
 }
 
@@ -258,13 +198,10 @@ export async function listOffices(
   orgId: string = DEFAULT_ORG_ID,
   includeSecrets = false
 ): Promise<GeofenceOffice[]> {
-  const { rows } = await query<OfficeRow>(
-    `select ${OFFICE_SELECT}
-     from public.geofence_offices
-     where org_id = $1
-     order by is_default desc, created_at asc`,
-    [orgId]
-  );
+  const rows = await getPrisma().geofenceOffice.findMany({
+    where: { orgId },
+    orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+  });
   return rows.map((row) => mapOffice(row, includeSecrets));
 }
 
@@ -272,23 +209,19 @@ export async function getOfficeById(
   id: string,
   includeSecret = false
 ): Promise<GeofenceOffice | null> {
-  const { rows } = await query<OfficeRow>(
-    `select ${OFFICE_SELECT}
-     from public.geofence_offices
-     where id = $1
-     limit 1`,
-    [id]
-  );
-  if (!rows[0]) return null;
-  if (includeSecret && !rows[0].kiosk_secret) {
+  const prisma = getPrisma();
+  const row = await prisma.geofenceOffice.findUnique({ where: { id } });
+  if (!row) return null;
+
+  if (includeSecret && !row.kioskSecret) {
     const newSecret = generateKioskSecret();
-    await query(
-      `update public.geofence_offices set kiosk_secret = $1 where id = $2`,
-      [newSecret, id]
-    );
-    rows[0].kiosk_secret = newSecret;
+    const updated = await prisma.geofenceOffice.update({
+      where: { id },
+      data: { kioskSecret: newSecret },
+    });
+    return mapOffice(updated, true);
   }
-  return mapOffice(rows[0], includeSecret);
+  return mapOffice(row, includeSecret);
 }
 
 export async function createOffice(
@@ -304,50 +237,30 @@ export async function createOffice(
     timezone?: string;
   }
 ): Promise<GeofenceOffice> {
-  const id = `office-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-  const normalizedCode = input.code?.trim().toUpperCase();
+  const id = `office-${crypto.randomUUID()}`;
+  const normalizedCode =
+    input.code?.trim().toUpperCase() ||
+    `OFF-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
   const kioskSecret = generateKioskSecret();
   const timezone = input.timezone?.trim() || "Asia/Kolkata";
 
-  const { rows } = normalizedCode
-    ? await query<OfficeRow>(
-        `insert into public.geofence_offices
-           (id, org_id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, timezone, kiosk_secret, is_default, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, false, now())
-         returning ${OFFICE_SELECT}`,
-        [
-          id,
-          orgId,
-          input.name,
-          normalizedCode,
-          input.address,
-          input.lat,
-          input.lng,
-          input.radiusMeters,
-          input.maxAccuracyMeters,
-          timezone,
-          kioskSecret,
-        ]
-      )
-    : await query<OfficeRow>(
-        `insert into public.geofence_offices
-           (id, org_id, name, address, lat, lng, radius_meters, max_accuracy_meters, timezone, kiosk_secret, is_default, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, false, now())
-         returning ${OFFICE_SELECT}`,
-        [
-          id,
-          orgId,
-          input.name,
-          input.address,
-          input.lat,
-          input.lng,
-          input.radiusMeters,
-          input.maxAccuracyMeters,
-          timezone,
-          kioskSecret,
-        ]
-      );
-  return mapOffice(rows[0], true);
+  const row = await getPrisma().geofenceOffice.create({
+    data: {
+      id,
+      orgId,
+      name: input.name,
+      code: normalizedCode,
+      address: input.address,
+      lat: input.lat,
+      lng: input.lng,
+      radiusMeters: input.radiusMeters,
+      maxAccuracyMeters: input.maxAccuracyMeters,
+      timezone,
+      kioskSecret,
+      isDefault: false,
+    },
+  });
+  return mapOffice(row, true);
 }
 
 export async function updateOffice(
@@ -355,24 +268,19 @@ export async function updateOffice(
   id: string,
   patch: Partial<GeofenceOffice>
 ): Promise<GeofenceOffice | null> {
-  const sets: string[] = [];
-  const params: unknown[] = [];
+  const data: Prisma.GeofenceOfficeUpdateManyMutationInput = {};
 
   if (typeof patch.name === "string" && patch.name.trim()) {
-    params.push(patch.name.trim());
-    sets.push(`name = $${params.length}`);
+    data.name = patch.name.trim();
   }
   if (typeof patch.code === "string" && patch.code.trim()) {
-    params.push(patch.code.trim().toUpperCase());
-    sets.push(`code = $${params.length}`);
+    data.code = patch.code.trim().toUpperCase();
   }
   if (typeof patch.address === "string") {
-    params.push(patch.address.trim());
-    sets.push(`address = $${params.length}`);
+    data.address = patch.address.trim();
   }
   if (typeof patch.timezone === "string" && patch.timezone.trim()) {
-    params.push(patch.timezone.trim());
-    sets.push(`timezone = $${params.length}`);
+    data.timezone = patch.timezone.trim();
   }
   if (
     typeof patch.lat === "number" &&
@@ -380,8 +288,7 @@ export async function updateOffice(
     patch.lat >= -90 &&
     patch.lat <= 90
   ) {
-    params.push(Number(patch.lat.toFixed(6)));
-    sets.push(`lat = $${params.length}`);
+    data.lat = Number(patch.lat.toFixed(6));
   }
   if (
     typeof patch.lng === "number" &&
@@ -389,8 +296,7 @@ export async function updateOffice(
     patch.lng >= -180 &&
     patch.lng <= 180
   ) {
-    params.push(Number(patch.lng.toFixed(6)));
-    sets.push(`lng = $${params.length}`);
+    data.lng = Number(patch.lng.toFixed(6));
   }
   if (
     typeof patch.radiusMeters === "number" &&
@@ -398,8 +304,7 @@ export async function updateOffice(
     patch.radiusMeters >= 20 &&
     patch.radiusMeters <= 5000
   ) {
-    params.push(Math.round(patch.radiusMeters));
-    sets.push(`radius_meters = $${params.length}`);
+    data.radiusMeters = Math.round(patch.radiusMeters);
   }
   if (
     typeof patch.maxAccuracyMeters === "number" &&
@@ -407,65 +312,56 @@ export async function updateOffice(
     patch.maxAccuracyMeters >= 10 &&
     patch.maxAccuracyMeters <= 500
   ) {
-    params.push(Math.round(patch.maxAccuracyMeters));
-    sets.push(`max_accuracy_meters = $${params.length}`);
+    data.maxAccuracyMeters = Math.round(patch.maxAccuracyMeters);
   }
 
-  if (sets.length === 0) {
-    const existing = await query<OfficeRow>(
-      `select ${OFFICE_SELECT} from public.geofence_offices where id = $1 and org_id = $2`,
-      [id, orgId]
-    );
-    return existing.rows[0] ? mapOffice(existing.rows[0]) : null;
+  const prisma = getPrisma();
+  if (Object.keys(data).length === 0) {
+    const existing = await prisma.geofenceOffice.findFirst({
+      where: { id, orgId },
+    });
+    return existing ? mapOffice(existing) : null;
   }
 
-  params.push(id, orgId);
-  const { rows } = await query<OfficeRow>(
-    `update public.geofence_offices
-     set ${sets.join(", ")}
-     where id = $${params.length - 1} and org_id = $${params.length}
-     returning ${OFFICE_SELECT}`,
-    params
-  );
-  return rows[0] ? mapOffice(rows[0]) : null;
+  const res = await prisma.geofenceOffice.updateMany({
+    where: { id, orgId },
+    data,
+  });
+  if (res.count === 0) return null;
+
+  const updated = await prisma.geofenceOffice.findFirst({
+    where: { id, orgId },
+  });
+  return updated ? mapOffice(updated) : null;
 }
 
 export async function deleteOffice(
   orgId: string,
   id: string
 ): Promise<{ deleted: true } | { error: string } | { notFound: true }> {
-  return withTransaction(async (client) => {
-    // Lock parent organization row to serialize concurrent office deletions
-    await client.query(
-      "select id from public.organizations where id = $1 for update",
-      [orgId]
-    );
-    const countRes = await client.query<{ count: string }>(
-      "select count(*)::text as count from public.geofence_offices where org_id = $1",
-      [orgId]
-    );
-    if (Number(countRes.rows[0]?.count ?? 0) <= 1) {
-      return { error: "At least one geofence office must remain configured." };
-    }
-    const delRes = await client.query(
-      "delete from public.geofence_offices where id = $1 and org_id = $2 returning id",
-      [id, orgId]
-    );
-    if (delRes.rowCount === 0) {
-      return { notFound: true };
-    }
-    return { deleted: true };
-  });
+  return getPrisma().$transaction(
+    async (tx) => {
+      const count = await tx.geofenceOffice.count({ where: { orgId } });
+      if (count <= 1) {
+        return { error: "At least one geofence office must remain configured." };
+      }
+      const del = await tx.geofenceOffice.deleteMany({
+        where: { id, orgId },
+      });
+      if (del.count === 0) {
+        return { notFound: true };
+      }
+      return { deleted: true };
+    },
+    { isolationLevel: "Serializable" }
+  );
 }
 
 export async function listTeam(orgId: string = DEFAULT_ORG_ID): Promise<TeamMember[]> {
-  const { rows } = await query<TeamRow>(
-    `select ${TEAM_SELECT}
-     from public.team_members
-     where org_id = $1
-     order by app_role desc, name asc`,
-    [orgId]
-  );
+  const rows = await getPrisma().teamMember.findMany({
+    where: { orgId },
+    orderBy: [{ appRole: "desc" }, { name: "asc" }],
+  });
   return rows.map(mapTeamMember);
 }
 
@@ -473,16 +369,10 @@ export async function getMemberById(
   id: string,
   orgId?: string
 ): Promise<TeamMember | null> {
-  const { rows } = orgId
-    ? await query<TeamRow>(
-        `select ${TEAM_SELECT} from public.team_members where id = $1 and org_id = $2 limit 1`,
-        [id, orgId]
-      )
-    : await query<TeamRow>(
-        `select ${TEAM_SELECT} from public.team_members where id = $1 limit 1`,
-        [id]
-      );
-  return rows[0] ? mapTeamMember(rows[0]) : null;
+  const row = orgId
+    ? await getPrisma().teamMember.findFirst({ where: { id, orgId } })
+    : await getPrisma().teamMember.findUnique({ where: { id } });
+  return row ? mapTeamMember(row) : null;
 }
 
 export async function updateMemberAppRole(
@@ -494,47 +384,37 @@ export async function updateMemberAppRole(
   | { notFound: true }
   | { error: string }
 > {
-  return withTransaction(async (client) => {
-    // Lock parent organization row to prevent concurrent PM demotions leaving 0 PMs
-    await client.query(
-      "select id from public.organizations where id = $1 for update",
-      [orgId]
-    );
-    const currentRes = await client.query<TeamRow>(
-      `select ${TEAM_SELECT}
-       from public.team_members
-       where id = $1 and org_id = $2
-       for update`,
-      [memberId, orgId]
-    );
-    if (!currentRes.rows[0]) {
-      return { notFound: true };
-    }
-
-    if (
-      currentRes.rows[0].app_role === "project_manager" &&
-      appRole === "developer"
-    ) {
-      const pmCountRes = await client.query<{ count: string }>(
-        "select count(*)::text as count from public.team_members where org_id = $1 and app_role = 'project_manager'",
-        [orgId]
-      );
-      if (Number(pmCountRes.rows[0]?.count ?? 0) <= 1) {
-        return {
-          error: "At least one Project Manager must remain on the team.",
-        };
+  return getPrisma().$transaction(
+    async (tx) => {
+      const current = await tx.teamMember.findFirst({
+        where: { id: memberId, orgId },
+      });
+      if (!current) {
+        return { notFound: true };
       }
-    }
 
-    const updatedRes = await client.query<TeamRow>(
-      `update public.team_members
-       set app_role = $1
-       where id = $2 and org_id = $3
-       returning ${TEAM_SELECT}`,
-      [appRole, memberId, orgId]
-    );
-    return { member: mapTeamMember(updatedRes.rows[0]) };
-  });
+      if (
+        current.appRole === "project_manager" &&
+        appRole === "developer"
+      ) {
+        const pmCount = await tx.teamMember.count({
+          where: { orgId, appRole: "project_manager" },
+        });
+        if (pmCount <= 1) {
+          return {
+            error: "At least one Project Manager must remain on the team.",
+          };
+        }
+      }
+
+      const updated = await tx.teamMember.update({
+        where: { id: current.id },
+        data: { appRole },
+      });
+      return { member: mapTeamMember(updated) };
+    },
+    { isolationLevel: "Serializable" }
+  );
 }
 
 export async function listRecords(
@@ -546,8 +426,7 @@ export async function listRecords(
     q?: string | null;
   }
 ): Promise<AttendanceRecord[]> {
-  const clauses: string[] = ["org_id = $1"];
-  const params: unknown[] = [orgId];
+  const where: Prisma.AttendanceRecordWhereInput = { orgId };
 
   const statusFilter = filters?.status?.trim();
   if (
@@ -555,36 +434,31 @@ export async function listRecords(
     statusFilter === "rejected" ||
     statusFilter === "low_accuracy"
   ) {
-    params.push(statusFilter);
-    clauses.push(`status = $${params.length}`);
+    where.status = statusFilter;
   } else if (statusFilter !== "all") {
-    clauses.push("status = 'verified'");
+    where.status = "verified";
   }
 
   if (filters?.employeeId) {
-    params.push(filters.employeeId);
-    clauses.push(`employee_id = $${params.length}`);
+    where.employeeId = filters.employeeId;
   }
   if (filters?.officeId && filters.officeId !== "all") {
-    params.push(filters.officeId);
-    clauses.push(`office_id = $${params.length}`);
-  }
-  const q = filters?.q?.trim();
-  if (q) {
-    params.push(`%${q}%`);
-    const idx = params.length;
-    clauses.push(
-      `(employee_name ilike $${idx} or office_name ilike $${idx} or coalesce(reason, '') ilike $${idx})`
-    );
+    where.officeId = filters.officeId;
   }
 
-  const { rows } = await query<RecordRow>(
-    `select ${RECORD_SELECT}
-     from public.attendance_records
-     where ${clauses.join(" and ")}
-     order by "timestamp" desc`,
-    params
-  );
+  const q = filters?.q?.trim();
+  if (q) {
+    where.OR = [
+      { employeeName: { contains: q, mode: "insensitive" } },
+      { officeName: { contains: q, mode: "insensitive" } },
+      { reason: { contains: q, mode: "insensitive" } },
+    ];
+  }
+
+  const rows = await getPrisma().attendanceRecord.findMany({
+    where,
+    orderBy: { timestamp: "desc" },
+  });
   return rows.map(mapRecord);
 }
 
@@ -607,114 +481,99 @@ export async function recordAttendanceCheck(input: {
       validation: GeoValidationResult;
     }
 > {
-  return withTransaction(async (client) => {
-    const officeRes = await client.query<OfficeRow>(
-      `select ${OFFICE_SELECT}
-       from public.geofence_offices
-       where id = $1 and org_id = $2`,
-      [input.officeId, input.orgId]
-    );
-    if (!officeRes.rows[0]) {
-      return { notFound: true as const };
-    }
-    const office = mapOffice(officeRes.rows[0]);
+  return getPrisma().$transaction(
+    async (tx) => {
+      const officeRow = await tx.geofenceOffice.findFirst({
+        where: { id: input.officeId, orgId: input.orgId },
+      });
+      if (!officeRow) {
+        return { notFound: true as const };
+      }
+      const office = mapOffice(officeRow);
 
-    const userRes = await client.query<TeamRow>(
-      `select ${TEAM_SELECT}
-       from public.team_members
-       where id = $1 and org_id = $2
-       for update`,
-      [input.employeeId, input.orgId]
-    );
-    if (!userRes.rows[0]) {
-      return { notFound: true as const };
-    }
-    const user = mapTeamMember(userRes.rows[0]);
+      const userRow = await tx.teamMember.findFirst({
+        where: { id: input.employeeId, orgId: input.orgId },
+      });
+      if (!userRow) {
+        return { notFound: true as const };
+      }
+      const user = mapTeamMember(userRow);
 
-    if (input.type === "check_in" && user.currentStatus === "in_office") {
+      if (input.type === "check_in" && user.currentStatus === "in_office") {
+        return {
+          notFound: false as const,
+          conflict: "You are already checked in. Please check out first.",
+          record: null,
+          validation: null,
+        };
+      }
+      if (input.type === "check_out" && user.currentStatus !== "in_office") {
+        return {
+          notFound: false as const,
+          conflict: "You are not currently checked in.",
+          record: null,
+          validation: null,
+        };
+      }
+
+      const validation = validateLocationAgainstOffice(
+        {
+          lat: input.lat,
+          lng: input.lng,
+          accuracyMeters: input.accuracyMeters,
+        },
+        office
+      );
+
+      if (validation.status !== "verified") {
+        return { notFound: false as const, record: null, validation };
+      }
+
+      const recordId = `rec-${crypto.randomUUID()}`;
+      const now = new Date();
+
+      const inserted = await tx.attendanceRecord.create({
+        data: {
+          id: recordId,
+          orgId: input.orgId,
+          employeeId: user.id,
+          employeeName: user.name,
+          employeeRole: user.role,
+          officeId: office.id,
+          officeName: office.name,
+          type: input.type,
+          timestamp: now,
+          status: validation.status,
+          distanceMeters: validation.distanceMeters,
+          radiusMeters: office.radiusMeters,
+          accuracyMeters: validation.accuracyMeters,
+          lat: Number(input.lat.toFixed(6)),
+          lng: Number(input.lng.toFixed(6)),
+          source: input.source,
+          reason: validation.reason,
+        },
+      });
+      const record = mapRecord(inserted);
+
+      const nextStatus = input.type === "check_in" ? "in_office" : "clocked_out";
+      await tx.teamMember.update({
+        where: { id: user.id },
+        data: {
+          currentStatus: nextStatus,
+          lastCheckTime: now,
+          lastOfficeName: office.name,
+          lastDistanceMeters: validation.distanceMeters,
+        },
+      });
+
       return {
         notFound: false as const,
-        conflict: "You are already checked in. Please check out first.",
-        record: null,
-        validation: null,
+        record,
+        validation,
       };
-    }
-    if (input.type === "check_out" && user.currentStatus !== "in_office") {
-      return {
-        notFound: false as const,
-        conflict: "You are not currently checked in.",
-        record: null,
-        validation: null,
-      };
-    }
-
-    const validation = validateLocationAgainstOffice(
-      {
-        lat: input.lat,
-        lng: input.lng,
-        accuracyMeters: input.accuracyMeters,
-      },
-      office
-    );
-
-    if (validation.status !== "verified") {
-      return { notFound: false as const, record: null, validation };
-    }
-
-    const recordId = `rec-${crypto.randomUUID()}`;
-    const nowIso = new Date().toISOString();
-
-    const insertRes = await client.query<RecordRow>(
-      `insert into public.attendance_records
-         (id, org_id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, reason)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-       returning ${RECORD_SELECT}`,
-      [
-        recordId,
-        input.orgId,
-        user.id,
-        user.name,
-        user.role,
-        office.id,
-        office.name,
-        input.type,
-        nowIso,
-        validation.status,
-        validation.distanceMeters,
-        office.radiusMeters,
-        validation.accuracyMeters,
-        Number(input.lat.toFixed(6)),
-        Number(input.lng.toFixed(6)),
-        input.source,
-        validation.reason,
-      ]
-    );
-    const record = mapRecord(insertRes.rows[0]);
-
-    const nextStatus = input.type === "check_in" ? "in_office" : "clocked_out";
-    await client.query(
-      `update public.team_members
-       set current_status = $1,
-           last_check_time = $2,
-           last_office_name = $3,
-           last_distance_meters = $4
-       where id = $5 and org_id = $6`,
-      [
-        nextStatus,
-        record.timestamp,
-        office.name,
-        validation.distanceMeters,
-        user.id,
-        input.orgId,
-      ]
-    );
-
-    return {
-      notFound: false as const,
-      record,
-      validation,
-    };
-  });
+    },
+    { isolationLevel: "Serializable" }
+  );
 }
 
 export async function recordKioskAttendanceCheck(input: {
@@ -727,94 +586,86 @@ export async function recordKioskAttendanceCheck(input: {
   | { notFound: false; conflict: string }
   | { notFound: false; conflict?: undefined; record: AttendanceRecord }
 > {
-  return withTransaction(async (client) => {
-    const officeRes = await client.query<OfficeRow>(
-      `select ${OFFICE_SELECT}
-       from public.geofence_offices
-       where id = $1 and org_id = $2`,
-      [input.officeId, input.orgId]
-    );
-    if (!officeRes.rows[0]) return { notFound: true as const };
-    const office = mapOffice(officeRes.rows[0]);
+  return getPrisma().$transaction(
+    async (tx) => {
+      const officeRow = await tx.geofenceOffice.findFirst({
+        where: { id: input.officeId, orgId: input.orgId },
+      });
+      if (!officeRow) return { notFound: true as const };
+      const office = mapOffice(officeRow);
 
-    const userRes = await client.query<TeamRow>(
-      `select ${TEAM_SELECT}
-       from public.team_members
-       where id = $1 and org_id = $2
-       for update`,
-      [input.employeeId, input.orgId]
-    );
-    if (!userRes.rows[0]) return { notFound: true as const };
-    const user = mapTeamMember(userRes.rows[0]);
+      const userRow = await tx.teamMember.findFirst({
+        where: { id: input.employeeId, orgId: input.orgId },
+      });
+      if (!userRow) return { notFound: true as const };
+      const user = mapTeamMember(userRow);
 
-    if (input.type === "check_in" && user.currentStatus === "in_office") {
-      return {
-        notFound: false as const,
-        conflict: "You are already checked in. Please check out first.",
-      };
-    }
-    if (input.type === "check_out" && user.currentStatus !== "in_office") {
-      return {
-        notFound: false as const,
-        conflict: "You are not currently checked in.",
-      };
-    }
+      if (input.type === "check_in" && user.currentStatus === "in_office") {
+        return {
+          notFound: false as const,
+          conflict: "You are already checked in. Please check out first.",
+        };
+      }
+      if (input.type === "check_out" && user.currentStatus !== "in_office") {
+        return {
+          notFound: false as const,
+          conflict: "You are not currently checked in.",
+        };
+      }
 
-    const recordId = `rec-${crypto.randomUUID()}`;
-    const nowIso = new Date().toISOString();
-    const reason = `Verified via rotating reception QR kiosk at ${office.name}.`;
+      const recordId = `rec-${crypto.randomUUID()}`;
+      const now = new Date();
+      const reason = `Verified via rotating reception QR kiosk at ${office.name}.`;
 
-    const insertRes = await client.query<RecordRow>(
-      `insert into public.attendance_records
-         (id, org_id, employee_id, employee_name, employee_role, office_id, office_name, type, "timestamp", status, distance_meters, radius_meters, accuracy_meters, lat, lng, source, reason)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'verified', 0, $10, 0, $11, $12, 'qr_kiosk', $13)
-       returning ${RECORD_SELECT}`,
-      [
-        recordId,
-        input.orgId,
-        user.id,
-        user.name,
-        user.role,
-        office.id,
-        office.name,
-        input.type,
-        nowIso,
-        office.radiusMeters,
-        office.lat,
-        office.lng,
-        reason,
-      ]
-    );
-    const record = mapRecord(insertRes.rows[0]);
+      const inserted = await tx.attendanceRecord.create({
+        data: {
+          id: recordId,
+          orgId: input.orgId,
+          employeeId: user.id,
+          employeeName: user.name,
+          employeeRole: user.role,
+          officeId: office.id,
+          officeName: office.name,
+          type: input.type,
+          timestamp: now,
+          status: "verified",
+          distanceMeters: 0,
+          radiusMeters: office.radiusMeters,
+          accuracyMeters: 0,
+          lat: office.lat,
+          lng: office.lng,
+          source: "qr_kiosk",
+          reason,
+        },
+      });
+      const record = mapRecord(inserted);
 
-    const nextStatus = input.type === "check_in" ? "in_office" : "clocked_out";
-    await client.query(
-      `update public.team_members
-       set current_status = $1,
-           last_check_time = $2,
-           last_office_name = $3,
-           last_distance_meters = 0
-       where id = $4 and org_id = $5`,
-      [nextStatus, record.timestamp, office.name, user.id, input.orgId]
-    );
+      const nextStatus = input.type === "check_in" ? "in_office" : "clocked_out";
+      await tx.teamMember.update({
+        where: { id: user.id },
+        data: {
+          currentStatus: nextStatus,
+          lastCheckTime: now,
+          lastOfficeName: office.name,
+          lastDistanceMeters: 0,
+        },
+      });
 
-    return { notFound: false as const, record };
-  });
+      return { notFound: false as const, record };
+    },
+    { isolationLevel: "Serializable" }
+  );
 }
 
 export async function getActiveSessionForUser(
   orgId: string,
   employeeId: string
 ): Promise<AttendanceRecord | null> {
-  const { rows } = await query<RecordRow>(
-    `select ${RECORD_SELECT}
-     from public.attendance_records
-     where org_id = $1 and employee_id = $2 and status = 'verified'
-     order by "timestamp" desc
-     limit 1`,
-    [orgId, employeeId]
-  );
-  const latest = rows[0] ? mapRecord(rows[0]) : null;
+  const row = await getPrisma().attendanceRecord.findFirst({
+    where: { orgId, employeeId, status: "verified" },
+    orderBy: { timestamp: "desc" },
+  });
+  const latest = row ? mapRecord(row) : null;
   return latest && latest.type === "check_in" ? latest : null;
 }
 
@@ -823,35 +674,18 @@ export async function getTeamPresenceMetrics(
   isPm: boolean,
   currentUserStatus: TeamMember["currentStatus"]
 ): Promise<{ inOfficeCount: number; totalTeamCount: number; officeCount: number }> {
-  const [teamAgg, officeAgg] = await Promise.all([
+  const prisma = getPrisma();
+  const [inOfficeCount, totalTeamCount, officeCount] = await Promise.all([
     isPm
-      ? query<{ in_office: string; total: string }>(
-          `select
-             count(*) filter (where current_status = 'in_office')::text as in_office,
-             count(*)::text as total
-           from public.team_members
-           where org_id = $1`,
-          [orgId]
-        )
-      : Promise.resolve({
-          rows: [
-            {
-              in_office: currentUserStatus === "in_office" ? "1" : "0",
-              total: "1",
-            },
-          ],
-        }),
-    query<{ count: string }>(
-      "select count(*)::text as count from public.geofence_offices where org_id = $1",
-      [orgId]
-    ),
+      ? prisma.teamMember.count({
+          where: { orgId, currentStatus: "in_office" },
+        })
+      : Promise.resolve(currentUserStatus === "in_office" ? 1 : 0),
+    isPm ? prisma.teamMember.count({ where: { orgId } }) : Promise.resolve(1),
+    prisma.geofenceOffice.count({ where: { orgId } }),
   ]);
 
-  return {
-    inOfficeCount: Number(teamAgg.rows[0]?.in_office ?? 0),
-    totalTeamCount: Number(teamAgg.rows[0]?.total ?? 0),
-    officeCount: Number(officeAgg.rows[0]?.count ?? 0),
-  };
+  return { inOfficeCount, totalTeamCount, officeCount };
 }
 
 export async function getWeeklyHoursForUser(
@@ -862,18 +696,21 @@ export async function getWeeklyHoursForUser(
   weekStart.setDate(weekStart.getDate() - 6);
   weekStart.setHours(0, 0, 0, 0);
 
-  const { rows } = await query<{ type: CheckType; timestamp: Date | string }>(
-    `select type, "timestamp"
-     from public.attendance_records
-     where org_id = $1 and employee_id = $2 and status = 'verified' and "timestamp" >= $3
-     order by "timestamp" asc`,
-    [orgId, employeeId, weekStart.toISOString()]
-  );
+  const rows = await getPrisma().attendanceRecord.findMany({
+    where: {
+      orgId,
+      employeeId,
+      status: "verified",
+      timestamp: { gte: weekStart },
+    },
+    select: { type: true, timestamp: true },
+    orderBy: { timestamp: "asc" },
+  });
 
   let weeklyMs = 0;
   let openIn: number | null = null;
   for (const r of rows) {
-    const t = new Date(r.timestamp).getTime();
+    const t = r.timestamp.getTime();
     if (r.type === "check_in") {
       openIn = t;
     } else if (r.type === "check_out" && openIn !== null) {
@@ -898,32 +735,38 @@ export async function getPassRateMetrics(
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
-  const params: unknown[] = [orgId, todayStart.toISOString()];
-  const userClause = employeeId ? `and employee_id = $3` : "";
-  if (employeeId) params.push(employeeId);
+  const baseWhere: Prisma.AttendanceRecordWhereInput = {
+    orgId,
+    ...(employeeId ? { employeeId } : {}),
+  };
 
-  const { rows } = await query<{
-    total: string;
-    verified: string;
-    verified_today: string;
-    flagged_today: string;
-  }>(
-    `select
-       count(*)::text as total,
-       count(*) filter (where status = 'verified')::text as verified,
-       count(*) filter (where status = 'verified' and "timestamp" >= $2)::text as verified_today,
-       count(*) filter (where status <> 'verified' and "timestamp" >= $2)::text as flagged_today
-     from public.attendance_records
-     where org_id = $1 ${userClause}`,
-    params
-  );
+  const prisma = getPrisma();
+  const [total, verified, verifiedTodayCount, flaggedTodayCount] =
+    await Promise.all([
+      prisma.attendanceRecord.count({ where: baseWhere }),
+      prisma.attendanceRecord.count({
+        where: { ...baseWhere, status: "verified" },
+      }),
+      prisma.attendanceRecord.count({
+        where: {
+          ...baseWhere,
+          status: "verified",
+          timestamp: { gte: todayStart },
+        },
+      }),
+      prisma.attendanceRecord.count({
+        where: {
+          ...baseWhere,
+          status: { not: "verified" },
+          timestamp: { gte: todayStart },
+        },
+      }),
+    ]);
 
-  const total = Number(rows[0]?.total ?? 0);
-  const verified = Number(rows[0]?.verified ?? 0);
   return {
     verificationRate: Math.round((verified / (total || 1)) * 100),
-    verifiedTodayCount: Number(rows[0]?.verified_today ?? 0),
-    flaggedTodayCount: Number(rows[0]?.flagged_today ?? 0),
+    verifiedTodayCount,
+    flaggedTodayCount,
   };
 }
 
@@ -942,20 +785,19 @@ export async function getTeamMonthlyStats(
   const start = new Date(Date.UTC(year, monthIndex, 1) - 86_400_000);
   const end = new Date(Date.UTC(year, monthIndex + 1, 1) + 86_400_000);
 
-  const { rows } = await query<{
-    employee_id: string;
-    type: CheckType;
-    timestamp: Date | string;
-  }>(
-    `select employee_id, type, "timestamp"
-     from public.attendance_records
-     where org_id = $1
-       and status = 'verified'
-       and "timestamp" >= $2
-       and "timestamp" < $3
-     order by "timestamp" asc`,
-    [orgId, start.toISOString(), end.toISOString()]
-  );
+  const rows = await getPrisma().attendanceRecord.findMany({
+    where: {
+      orgId,
+      status: "verified",
+      timestamp: { gte: start, lt: end },
+    },
+    select: {
+      employeeId: true,
+      type: true,
+      timestamp: true,
+    },
+    orderBy: { timestamp: "asc" },
+  });
 
   const now = new Date();
   const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -967,13 +809,17 @@ export async function getTeamMonthlyStats(
   >();
 
   for (const row of rows) {
-    const d = row.timestamp instanceof Date ? row.timestamp : new Date(row.timestamp);
+    const d = row.timestamp;
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     if (key.slice(0, 7) !== monthKey) continue;
-    const list = byEmployee.get(row.employee_id);
-    const item = { type: row.type, timestamp: d.toISOString(), dateKey: key };
+    const list = byEmployee.get(row.employeeId);
+    const item = {
+      type: row.type as CheckType,
+      timestamp: d.toISOString(),
+      dateKey: key,
+    };
     if (list) list.push(item);
-    else byEmployee.set(row.employee_id, [item]);
+    else byEmployee.set(row.employeeId, [item]);
   }
 
   const result: Record<
@@ -1026,22 +872,15 @@ export async function listRecentRecords(
   limit = 5,
   employeeId?: string | null
 ): Promise<AttendanceRecord[]> {
-  const params: unknown[] = [orgId];
-  const clauses = ["org_id = $1", "status = 'verified'"];
-  if (employeeId) {
-    params.push(employeeId);
-    clauses.push(`employee_id = $${params.length}`);
-  }
-  params.push(limit);
-
-  const { rows } = await query<RecordRow>(
-    `select ${RECORD_SELECT}
-     from public.attendance_records
-     where ${clauses.join(" and ")}
-     order by "timestamp" desc
-     limit $${params.length}`,
-    params
-  );
+  const rows = await getPrisma().attendanceRecord.findMany({
+    where: {
+      orgId,
+      status: "verified",
+      ...(employeeId ? { employeeId } : {}),
+    },
+    orderBy: { timestamp: "desc" },
+    take: limit,
+  });
   return rows.map(mapRecord);
 }
 
@@ -1049,45 +888,47 @@ export async function listRecentRecordsForOffice(
   officeId: string,
   limit = 6
 ): Promise<AttendanceRecord[]> {
-  const { rows } = await query<RecordRow>(
-    `select ${RECORD_SELECT}
-     from public.attendance_records
-     where office_id = $1 and status = 'verified'
-     order by "timestamp" desc
-     limit $2`,
-    [officeId, limit]
-  );
+  const rows = await getPrisma().attendanceRecord.findMany({
+    where: { officeId, status: "verified" },
+    orderBy: { timestamp: "desc" },
+    take: limit,
+  });
   return rows.map(mapRecord);
 }
 
 export async function getOfficeStatsMap(
   orgId: string
 ): Promise<Record<string, { activeMembers: number; totalChecks: number }>> {
-  const { rows } = await query<{
-    id: string;
-    active_members: string | number;
-    total_checks: string | number;
-  }>(
-    `select
-       s.id,
-       (
-         select count(*) from public.team_members m
-         where m.org_id = $1 and m.current_status = 'in_office' and m.last_office_name = s.name
-       )::int as active_members,
-       (
-         select count(*) from public.attendance_records r
-         where r.org_id = $1 and r.office_id = s.id
-       )::int as total_checks
-     from public.geofence_offices s
-     where s.org_id = $1`,
-    [orgId]
+  const prisma = getPrisma();
+  const [offices, activeByOffice, checksByOffice] = await Promise.all([
+    prisma.geofenceOffice.findMany({
+      where: { orgId },
+      select: { id: true, name: true },
+    }),
+    prisma.teamMember.groupBy({
+      by: ["lastOfficeName"],
+      where: { orgId, currentStatus: "in_office" },
+      _count: { _all: true },
+    }),
+    prisma.attendanceRecord.groupBy({
+      by: ["officeId"],
+      where: { orgId, officeId: { not: null } },
+      _count: { _all: true },
+    }),
+  ]);
+
+  const activeMap = new Map(
+    activeByOffice.map((r) => [r.lastOfficeName ?? "", r._count._all])
+  );
+  const checksMap = new Map(
+    checksByOffice.map((r) => [r.officeId ?? "", r._count._all])
   );
 
   const map: Record<string, { activeMembers: number; totalChecks: number }> = {};
-  for (const row of rows) {
-    map[row.id] = {
-      activeMembers: Number(row.active_members ?? 0),
-      totalChecks: Number(row.total_checks ?? 0),
+  for (const office of offices) {
+    map[office.id] = {
+      activeMembers: activeMap.get(office.name) ?? 0,
+      totalChecks: checksMap.get(office.id) ?? 0,
     };
   }
   return map;

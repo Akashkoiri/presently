@@ -5,10 +5,24 @@ import {
   isDemoLoginEnabled,
 } from "@/lib/auth";
 import { getMemberById } from "@/lib/store";
+import {
+  checkRateLimitAsync,
+  getClientIp,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
   if (!isDemoLoginEnabled()) {
     return NextResponse.json({ error: "Demo login is disabled." }, { status: 404 });
+  }
+
+  const ip = getClientIp(request);
+  const rl = await checkRateLimitAsync(`demo-login:${ip}`, {
+    limit: 10,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return rateLimitExceededResponse(rl);
   }
 
   let rawBody: unknown;

@@ -21,9 +21,18 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ModeToggle } from "@/components/theme-toggle";
 import { InstallAppButton } from "@/components/pwa-register";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
-import { fetchMe, queryKeys, STALE_TIMES } from "@/lib/queries";
+import { fetchFeatureFlags, fetchMe, queryKeys, STALE_TIMES } from "@/lib/queries";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", shortLabel: "Home", icon: Clock, pmOnly: false },
@@ -39,7 +48,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [clockText, setClockText] = useState<string>("");
   const [signingOut, setSigningOut] = useState(false);
 
   const isLoginPage = pathname === "/login";
@@ -55,22 +63,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     enabled: !hideShell,
   });
 
-  useEffect(() => {
-    const update = () => {
-      const now = new Date();
-      setClockText(
-        now.toLocaleTimeString(undefined, {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: false,
-        })
-      );
-    };
-    update();
-    const id = window.setInterval(update, 1000);
-    return () => window.clearInterval(id);
-  }, []);
+  const { data: featureFlagsData } = useQuery({
+    queryKey: queryKeys.featureFlags,
+    queryFn: ({ signal }) => fetchFeatureFlags(signal),
+    staleTime: STALE_TIMES.me,
+    enabled: !hideShell && Boolean(currentUser),
+  });
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -88,7 +86,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const isPm = currentUser?.appRole === "project_manager";
-  const visibleNav = NAV_ITEMS.filter((item) => !item.pmOnly || isPm);
+  const analyticsEnabled = featureFlagsData?.flags.analytics ?? true;
+  const visibleNav = NAV_ITEMS.filter(
+    (item) =>
+      (!item.pmOnly || isPm) &&
+      (item.href !== "/analytics" || analyticsEnabled)
+  );
   const isRouteActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 
@@ -170,57 +173,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-3 border-t border-border bg-card/50 flex flex-col gap-2.5">
-          <div className="flex items-center gap-2.5">
-            {currentUser ? (
-              <div className="size-7 bg-secondary border border-border text-[11px] font-mono font-medium flex items-center justify-center text-foreground shrink-0">
-                {currentUser.initials}
-              </div>
-            ) : (
-              <Skeleton className="size-7 shrink-0" />
-            )}
-            <div className="min-w-0 leading-tight flex-1">
-              {currentUser ? (
-                <>
-                  <p className="text-xs font-medium text-foreground truncate">
-                    {currentUser.name}
-                  </p>
-                  <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground truncate mt-0.5">
-                    {roleLabel}
-                  </p>
-                </>
-              ) : meError ? (
-                <button
-                  type="button"
-                  onClick={() => void refetchMe()}
-                  className="text-xs text-destructive hover:underline text-left"
-                >
-                  Profile error — retry
-                </button>
-              ) : (
-                <div className="flex flex-col gap-1" aria-busy="true">
-                  <Skeleton className="h-3.5 w-24" />
-                  <Skeleton className="h-2.5 w-16" />
-                </div>
-              )}
-            </div>
-          </div>
+        <div className="p-3 border-t border-border bg-card/50 empty:hidden">
           <InstallAppButton className="w-full h-8 px-2.5 justify-center gap-1.5" />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleSignOut}
-            disabled={signingOut}
-            className="w-full h-8 px-2.5 justify-center gap-1.5"
-          >
-            {signingOut ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <LogOut className="size-3.5" />
-            )}
-            Sign out
-          </Button>
         </div>
       </aside>
 
@@ -297,47 +251,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
           </nav>
-          <div className="p-3 border-t border-border bg-card/50 flex flex-col gap-2">
-            <div className="text-xs leading-tight">
-              {currentUser ? (
-                <>
-                  <p className="font-medium text-foreground truncate">
-                    {currentUser.name}
-                  </p>
-                  <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground mt-0.5">
-                    {roleLabel}
-                  </p>
-                </>
-              ) : (
-                <div className="flex flex-col gap-1" aria-busy="true">
-                  <Skeleton className="h-3.5 w-24" />
-                  <Skeleton className="h-2.5 w-16" />
-                </div>
-              )}
-            </div>
+          <div className="p-3 border-t border-border bg-card/50 empty:hidden">
             <InstallAppButton className="w-full h-9 px-3 justify-center gap-1.5" />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleSignOut}
-              disabled={signingOut}
-              className="w-full h-9 px-3 justify-center gap-1.5"
-            >
-              {signingOut ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <LogOut className="size-3.5" />
-              )}
-              Sign out
-            </Button>
           </div>
         </aside>
       </div>
 
       {/* Main workspace column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-14 border-b border-border bg-card px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <header className="h-14 border-b border-border bg-card/85 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <Button
               type="button"
@@ -361,31 +283,73 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
-            <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="size-1.5 bg-primary inline-block" aria-hidden />
-              <span className="font-mono text-[11px] uppercase tracking-wider">
-                Server validation
-              </span>
-            </div>
-            <div className="h-4 w-px bg-border hidden sm:block" />
-            <time
-              className="font-mono text-xs tabular-nums text-foreground font-medium"
-              aria-label="Current local time"
-            >
-              {clockText || "--:--:--"}
-            </time>
-            <div className="h-4 w-px bg-border" />
+          <div className="flex items-center gap-2.5 shrink-0">
             <ModeToggle />
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="Open profile menu"
+                className="size-8 rounded-full border border-border bg-secondary text-[11px] font-mono font-medium text-foreground flex items-center justify-center shrink-0 hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                {currentUser ? (
+                  currentUser.initials
+                ) : (
+                  <Skeleton className="size-full rounded-full" />
+                )}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={8} className="w-56">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="font-normal">
+                    {currentUser ? (
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <p className="text-xs font-medium text-foreground truncate">
+                          {currentUser.name}
+                        </p>
+                        <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground truncate">
+                          {roleLabel}
+                        </p>
+                      </div>
+                    ) : meError ? (
+                      <button
+                        type="button"
+                        onClick={() => void refetchMe()}
+                        className="text-xs text-destructive hover:underline text-left"
+                      >
+                        Profile error — retry
+                      </button>
+                    ) : (
+                      <div className="flex flex-col gap-1" aria-busy="true">
+                        <Skeleton className="h-3.5 w-28" />
+                        <Skeleton className="h-2.5 w-20" />
+                      </div>
+                    )}
+                  </DropdownMenuLabel>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={signingOut}
+                  onClick={handleSignOut}
+                >
+                  {signingOut ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <LogOut className="size-3.5" />
+                  )}
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 
-        <main className="flex-1 min-w-0 pb-16 md:pb-0">{children}</main>
+        <main key={pathname} className="flex-1 min-w-0 pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0 page-enter">
+          {children}
+        </main>
 
         {/* Mobile-first bottom navigation bar */}
         <nav
           aria-label="Mobile quick navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-card/95 backdrop-blur border-t border-border flex items-stretch justify-around px-1"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-card/90 backdrop-blur-md border-t border-border flex items-stretch justify-around px-1 pb-[env(safe-area-inset-bottom)]"
         >
           {visibleNav.slice(0, 5).map((item) => {
             const active = isRouteActive(item.href);
@@ -395,11 +359,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors",
-                  active ? "text-primary" : "text-muted-foreground"
+                  "flex-1 h-14 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors relative",
+                  active ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 )}
                 aria-current={active ? "page" : undefined}
               >
+                {active && (
+                  <span
+                    aria-hidden
+                    className="absolute top-0 inset-x-3 h-[2px] bg-primary"
+                  />
+                )}
                 <Icon className="size-4" strokeWidth={active ? 2.2 : 1.75} />
                 <span className="truncate">{item.shortLabel}</span>
               </Link>

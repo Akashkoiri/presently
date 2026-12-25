@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Inter } from "next/font/google";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { AppShell } from "@/components/app-shell";
@@ -9,15 +9,15 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { TopLoader } from "@/components/top-loader";
 import { PwaRegister } from "@/components/pwa-register";
 
-const inter = Inter({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-sans",
+  variable: "--font-plus-jakarta-sans",
   display: "swap",
 });
 
-const geistMono = Geist_Mono({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-geist-mono",
+  variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
@@ -60,8 +60,8 @@ export default function RootLayout({
       lang="en"
       className={cn(
         "h-full antialiased font-sans",
-        inter.variable,
-        geistMono.variable
+        plusJakartaSans.variable,
+        jetbrainsMono.variable
       )}
       suppressHydrationWarning
     >

@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { MonthPicker } from "@/components/ui/month-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MemberStatusBadge, VerificationBadge } from "@/components/status-badge";
+import { VerificationRecordDialog } from "@/components/verification-record-dialog";
 import {
   ApiError,
   fetchTeamMemberDetail,
@@ -39,7 +40,7 @@ import {
   getWorkingDaysInMonth,
   isValidMonthKey,
 } from "@/lib/attendance-report";
-import { formatCoord, formatDistance } from "@/lib/geo";
+import { formatDistance } from "@/lib/geo";
 import type { AttendanceRecord } from "@/lib/types";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -840,119 +841,11 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
       </section>
 
       {/* Native <dialog> record inspector */}
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="member-inspector-title"
-        closedby="any"
-        onClose={() => {
-          if (dialogRef.current) dialogRef.current.returnValue = "";
-        }}
-        className="w-full max-w-md"
-      >
-        {inspectedRecord && (
-          <div>
-            <div className="px-5 py-4 border-b border-border flex items-start justify-between gap-3 bg-muted/40">
-              <div>
-                <p className="text-[10px] font-mono uppercase tracking-[0.08em] text-muted-foreground">
-                  Verification record · {inspectedRecord.id}
-                </p>
-                <h1
-                  id="member-inspector-title"
-                  className="text-base font-semibold tracking-tight text-foreground mt-0.5"
-                >
-                  {inspectedRecord.employeeName}
-                </h1>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close inspector"
-                onClick={() => dialogRef.current?.close()}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-
-            <div className="p-5 flex flex-col gap-4 text-[13px]">
-              <div className="flex items-center justify-between">
-                <VerificationBadge status={inspectedRecord.status} />
-                <span className="font-mono text-xs text-muted-foreground uppercase">
-                  {inspectedRecord.source === "simulated"
-                    ? "Simulated fix"
-                    : "Live GPS"}
-                </span>
-              </div>
-
-              <p className="text-xs text-foreground bg-muted/40 border border-border p-3 leading-relaxed">
-                {inspectedRecord.reason}
-              </p>
-
-              <dl className="grid grid-cols-2 gap-y-3 gap-x-4 text-xs border-t border-border pt-3">
-                <div>
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Event
-                  </dt>
-                  <dd className="font-medium mt-0.5">
-                    {inspectedRecord.type === "check_in"
-                      ? "Check in"
-                      : "Check out"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Office
-                  </dt>
-                  <dd className="font-medium mt-0.5">
-                    {inspectedRecord.officeName}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Distance / Radius
-                  </dt>
-                  <dd className="font-mono tabular-nums mt-0.5">
-                    {formatDistance(inspectedRecord.distanceMeters)} /{" "}
-                    {inspectedRecord.radiusMeters} m
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Signal accuracy
-                  </dt>
-                  <dd className="font-mono tabular-nums mt-0.5">
-                    ±{inspectedRecord.accuracyMeters} m
-                  </dd>
-                </div>
-                <div className="col-span-2">
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Captured coordinates
-                  </dt>
-                  <dd className="font-mono tabular-nums mt-0.5">
-                    {formatCoord(inspectedRecord.coords.lat, "lat")},{" "}
-                    {formatCoord(inspectedRecord.coords.lng, "lng")}
-                  </dd>
-                </div>
-                <div className="col-span-2">
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Recorded at
-                  </dt>
-                  <dd className="font-mono tabular-nums mt-0.5">
-                    {new Date(inspectedRecord.timestamp).toLocaleString()}
-                  </dd>
-                </div>
-              </dl>
-
-              <form method="dialog" className="pt-2 flex justify-end">
-                <Button type="submit" variant="outline" size="sm" autoFocus>
-                  Close
-                </Button>
-              </form>
-            </div>
-          </div>
-        )}
-      </dialog>
+      <VerificationRecordDialog
+        dialogRef={dialogRef}
+        record={inspectedRecord}
+        titleId="member-inspector-title"
+      />
     </div>
   );
 }

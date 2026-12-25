@@ -4,11 +4,20 @@ import { parseKioskToken, verifyKioskToken } from "@/lib/kiosk";
 import { getOrganizationById } from "@/lib/orgs";
 import { getOfficeById, recordKioskAttendanceCheck } from "@/lib/store";
 import { dispatchWebhookEvent } from "@/lib/webhooks";
+import { checkRateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import type { CheckType } from "@/lib/types";
 
 export async function POST(request: NextRequest) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+
+  const rl = await checkRateLimitAsync(`kiosk-check:${auth.user.id}`, {
+    limit: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return rateLimitExceededResponse(rl);
+  }
 
   let rawBody: unknown;
   try {

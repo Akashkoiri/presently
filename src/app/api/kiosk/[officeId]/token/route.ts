@@ -4,6 +4,11 @@ import { requireProjectManager } from "@/lib/auth";
 import { createKioskToken, verifyKioskDisplayKey } from "@/lib/kiosk";
 import { getOrganizationById } from "@/lib/orgs";
 import { getOfficeById, listRecentRecordsForOffice } from "@/lib/store";
+import {
+  checkRateLimitAsync,
+  getClientIp,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 export async function GET(
   request: NextRequest,
@@ -11,6 +16,15 @@ export async function GET(
 ) {
   await connection();
   const { officeId } = await context.params;
+
+  const ip = getClientIp(request);
+  const rl = await checkRateLimitAsync(`kiosk-token:${ip}:${officeId}`, {
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return rateLimitExceededResponse(rl);
+  }
   const office = await getOfficeById(officeId, true);
   if (!office || !office.kioskSecret) {
     return NextResponse.json({ error: "Office not found." }, { status: 404 });

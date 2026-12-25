@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Download, Eye, RefreshCw, Search, X } from "lucide-react";
+import { Download, Eye, RefreshCw, Search } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VerificationBadge } from "@/components/status-badge";
+import { VerificationRecordDialog } from "@/components/verification-record-dialog";
 import {
   formatMonthLabel,
   getCurrentMonthKey,
@@ -28,7 +29,7 @@ import {
   queryKeys,
   STALE_TIMES,
 } from "@/lib/queries";
-import { formatCoord, formatDistance } from "@/lib/geo";
+import { formatDistance } from "@/lib/geo";
 import type { AttendanceRecord } from "@/lib/types";
 
 export function HistoryView() {
@@ -502,113 +503,11 @@ export function HistoryView() {
       </div>
 
       {/* Native <dialog> record inspector */}
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="inspector-title"
-        closedby="any"
-        onClose={() => {
-          if (dialogRef.current) dialogRef.current.returnValue = "";
-        }}
-        className="w-full max-w-md"
-      >
-        {selected && (
-          <div>
-            <div className="px-5 py-4 border-b border-border flex items-start justify-between gap-3 bg-muted/40">
-              <div>
-                <p className="text-[10px] font-mono uppercase tracking-[0.08em] text-muted-foreground">
-                  Verification record · {selected.id}
-                </p>
-                <h1
-                  id="inspector-title"
-                  className="text-base font-semibold tracking-tight text-foreground mt-0.5"
-                >
-                  {selected.employeeName}
-                </h1>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close inspector"
-                onClick={() => dialogRef.current?.close()}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-
-            <div className="p-5 flex flex-col gap-4 text-[13px]">
-              <div className="flex items-center justify-between">
-                <VerificationBadge status={selected.status} />
-                <span className="font-mono text-xs text-muted-foreground uppercase">
-                  {selected.source === "simulated" ? "Simulated fix" : "Live GPS"}
-                </span>
-              </div>
-
-              <p className="text-xs text-foreground bg-muted/40 border border-border p-3 leading-relaxed">
-                {selected.reason}
-              </p>
-
-              <dl className="grid grid-cols-2 gap-y-3 gap-x-4 text-xs border-t border-border pt-3">
-                <div>
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Event
-                  </dt>
-                  <dd className="font-medium mt-0.5">
-                    {selected.type === "check_in" ? "Check in" : "Check out"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Office
-                  </dt>
-                  <dd className="font-medium mt-0.5">{selected.officeName}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Distance / Radius
-                  </dt>
-                  <dd className="font-mono tabular-nums mt-0.5">
-                    {formatDistance(selected.distanceMeters)} /{" "}
-                    {selected.radiusMeters} m
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Signal accuracy
-                  </dt>
-                  <dd className="font-mono tabular-nums mt-0.5">
-                    ±{selected.accuracyMeters} m
-                  </dd>
-                </div>
-                <div className="col-span-2">
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Captured coordinates
-                  </dt>
-                  <dd className="font-mono tabular-nums mt-0.5">
-                    {formatCoord(selected.coords.lat, "lat")},{" "}
-                    {formatCoord(selected.coords.lng, "lng")}
-                  </dd>
-                </div>
-                <div className="col-span-2">
-                  <dt className="text-muted-foreground font-mono uppercase text-[10px]">
-                    Recorded at
-                  </dt>
-                  <dd className="font-mono tabular-nums mt-0.5">
-                    {new Date(selected.timestamp).toLocaleString()}
-                  </dd>
-                </div>
-              </dl>
-
-              <form method="dialog" className="pt-2 flex justify-end">
-                <Button type="submit" variant="outline" size="sm" autoFocus>
-                  Close
-                </Button>
-              </form>
-            </div>
-          </div>
-        )}
-      </dialog>
+      <VerificationRecordDialog
+        dialogRef={dialogRef}
+        record={selected}
+        titleId="inspector-title"
+      />
     </div>
   );
 }

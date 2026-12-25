@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Crosshair, Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { createClient } from "@/lib/supabase/client";
 
 type OAuthProvider = "google" | "github";
 
@@ -39,7 +40,11 @@ function GitHubIcon() {
   );
 }
 
-export function LoginForm() {
+export function LoginForm({
+  demoLoginEnabled = false,
+}: {
+  demoLoginEnabled?: boolean;
+}) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
@@ -51,29 +56,47 @@ export function LoginForm() {
     !nextParam.startsWith("/\\")
       ? nextParam
       : "/";
+  const callbackError =
+    searchParams.get("error") === "auth_callback"
+      ? "Sign-in failed or was cancelled. Please try again."
+      : null;
 
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(callbackError);
 
   const handleSignIn = async (provider: OAuthProvider) => {
     setLoadingProvider(provider);
     setError(null);
 
     try {
-      const res = await fetch("/api/auth/demo-login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider }),
-      });
+      if (demoLoginEnabled) {
+        const res = await fetch("/api/auth/demo-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider }),
+        });
 
-      if (!res.ok) {
-        const json = await res.json().catch(() => ({}));
-        throw new Error(json.error || "Could not sign in. Please try again.");
+        if (!res.ok) {
+          const json = await res.json().catch(() => ({}));
+          throw new Error(json.error || "Could not sign in. Please try again.");
+        }
+
+        queryClient.clear();
+        router.replace(safeNext);
+        router.refresh();
+        return;
       }
 
-      queryClient.clear();
-      router.replace(safeNext);
-      router.refresh();
+      const supabase = createClient();
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo },
+      });
+
+      if (oauthError) {
+        throw new Error(oauthError.message || "Could not start sign-in.");
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -145,12 +168,14 @@ export function LoginForm() {
             </p>
           )}
 
-          <p className="text-[11px] text-muted-foreground leading-relaxed border-t border-border pt-3 mt-2">
-            Preview mode: Google signs in as{" "}
-            <strong className="text-foreground">Project Manager</strong> (Akash Verma)
-            and GitHub signs in as{" "}
-            <strong className="text-foreground">Developer</strong> (Meera Nair).
-          </p>
+          {demoLoginEnabled && (
+            <p className="text-[11px] text-muted-foreground leading-relaxed border-t border-border pt-3 mt-2">
+              Preview mode: Google signs in as{" "}
+              <strong className="text-foreground">Project Manager</strong> (Akash Verma)
+              and GitHub signs in as{" "}
+              <strong className="text-foreground">Developer</strong> (Meera Nair).
+            </p>
+          )}
         </div>
       </div>
     </div>

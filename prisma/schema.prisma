@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Organization {
+  id                String   @id
+  name              String
+  slug              String   @unique
+  timezone          String   @default("Asia/Kolkata")
+  workdays          Int[]    @default([1, 2, 3, 4, 5])
+  workdayHours      Decimal  @default(8) @map("workday_hours") @db.Decimal
+  allowSimulatedGps Boolean  @default(false) @map("allow_simulated_gps")
+  kioskEnabled      Boolean  @default(true) @map("kiosk_enabled")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  offices          GeofenceOffice[]
+  teamMembers      TeamMember[]
+  attendanceRecords AttendanceRecord[]
+  webhooks         Webhook[]
+  webhookDeliveries WebhookDelivery[]
+  featureFlags     OrgFeatureFlag[]
+
+  @@map("organizations")
+}
+
+model GeofenceOffice {
+  id                String   @id
+  orgId             String   @map("org_id")
+  name              String
+  code              String   @default(dbgenerated())
+  address           String
+  lat               Float
+  lng               Float
+  radiusMeters      Int      @map("radius_meters")
+  maxAccuracyMeters Int      @map("max_accuracy_meters")
+  timezone          String   @default("Asia/Kolkata")
+  kioskSecret       String?  @map("kiosk_secret")
+  isDefault         Boolean  @default(false) @map("is_default")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization      Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  attendanceRecords AttendanceRecord[]
+
+  @@index([orgId])
+  @@map("geofence_offices")
+}
+
+model TeamMember {
+  id                 String    @id @default(dbgenerated())
+  orgId              String    @map("org_id")
+  authUserId         String?   @map("auth_user_id")
+  name               String
+  initials           String
+  role               String
+  appRole            String    @default("developer") @map("app_role")
+  department         String
+  email              String
+  defaultOfficeId    String?   @map("default_office_id")
+  currentStatus      String    @default("pending") @map("current_status")
+  lastCheckTime      DateTime? @map("last_check_time") @db.Timestamptz(6)
+  lastOfficeName     String?   @map("last_office_name")
+  lastDistanceMeters Int?      @map("last_distance_meters")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization      Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  attendanceRecords AttendanceRecord[]
+
+  @@index([orgId])
+  @@index([authUserId])
+  @@map("team_members")
+}
+
+model AttendanceRecord {
+  id             String   @id
+  orgId          String   @map("org_id")
+  employeeId     String   @map("employee_id")
+  employeeName   String   @map("employee_name")
+  employeeRole   String   @map("employee_role")
+  officeId       String?  @map("office_id")
+  officeName     String   @map("office_name")
+  type           String
+  timestamp      DateTime @default(now()) @db.Timestamptz(6)
+  status         String
+  distanceMeters Int      @map("distance_meters")
+  radiusMeters   Int      @map("radius_meters")
+  accuracyMeters Int      @map("accuracy_meters")
+  lat            Float
+  lng            Float
+  source         String
+  reason         String?
+
+  organization Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  employee     TeamMember      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  office       GeofenceOffice? @relation(fields: [officeId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, timestamp])
+  @@index([employeeId, timestamp])
+  @@index([officeId, timestamp])
+  @@map("attendance_records")
+}
+
+model Webhook {
+  id        String   @id
+  orgId     String   @map("org_id")
+  name      String
+  url       String
+  secret    String
+  events    String[]
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deliveries   WebhookDelivery[]
+
+  @@index([orgId])
+  @@map("webhooks")
+}
+
+model WebhookDelivery {
+  id             String   @id
+  webhookId      String   @map("webhook_id")
+  orgId          String   @map("org_id")
+  event          String
+  payload        Json
+  responseStatus Int?     @map("response_status")
+  responseBody   String?  @map("response_body")
+  success        Boolean
+  durationMs     Int?     @map("duration_ms")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  webhook      Webhook      @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([webhookId, createdAt])
+  @@index([orgId])
+  @@map("webhook_deliveries")
+}
+
+model OrgFeatureFlag {
+  orgId     String   @map("org_id")
+  flagKey   String   @map("flag_key")
+  enabled   Boolean  @default(true)
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@id([orgId, flagKey])
+  @@index([orgId])
+  @@map("org_feature_flags")
+}

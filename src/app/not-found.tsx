@@ -4,21 +4,26 @@ import { Compass } from "lucide-react";
 export default function NotFound() {
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center px-4 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Compass className="h-6 w-6" />
+      <div className="w-full max-w-sm border border-border bg-card p-6 flex flex-col items-center gap-3">
+        <div className="size-10 border border-border bg-muted text-muted-foreground flex items-center justify-center">
+          <Compass className="size-5" />
+        </div>
+        <p className="text-[10px] font-mono uppercase tracking-[0.1em] text-muted-foreground">
+          404 · Not Found
+        </p>
+        <h2 className="text-base font-semibold tracking-tight text-foreground">
+          Page not found
+        </h2>
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          The page you are looking for does not exist or may have been moved.
+        </p>
+        <Link
+          href="/"
+          className="mt-2 inline-flex h-8 w-full items-center justify-center bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/85"
+        >
+          Return to dashboard
+        </Link>
       </div>
-      <h2 className="mt-4 text-lg font-semibold tracking-tight text-foreground">
-        Page not found
-      </h2>
-      <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
-        The page you are looking for does not exist or may have been moved.
-      </p>
-      <Link
-        href="/"
-        className="mt-6 inline-flex h-8 items-center justify-center rounded-lg bg-foreground px-3.5 text-sm font-medium text-background transition-opacity hover:opacity-90"
-      >
-        Return to dashboard
-      </Link>
     </div>
   );
 }

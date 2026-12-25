@@ -1,7 +1,8 @@
 import crypto from "crypto";
-import { query, withTransaction } from "@/lib/db";
+import { getPrisma } from "@/lib/prisma";
 import { generateKioskSecret } from "@/lib/kiosk";
 import type { AppRole, Organization, TeamMember } from "@/lib/types";
+import type { Organization as PrismaOrganization } from "@prisma/client";
 
 export function isValidTimezone(tz: string): boolean {
   try {
@@ -12,33 +13,21 @@ export function isValidTimezone(tz: string): boolean {
   }
 }
 
-interface OrgRow {
-  id: string;
-  name: string;
-  slug: string;
-  timezone: string;
-  workdays: number[];
-  workday_hours: string | number;
-  allow_simulated_gps: boolean;
-  kiosk_enabled: boolean;
-  created_at: Date | string;
-}
-
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-export function mapOrganization(row: OrgRow): Organization {
+export function mapOrganization(row: PrismaOrganization): Organization {
   return {
     id: row.id,
     name: row.name,
     slug: row.slug,
     timezone: row.timezone,
     workdays: Array.isArray(row.workdays) ? row.workdays.map(Number) : [1, 2, 3, 4, 5],
-    workdayHours: Number(row.workday_hours ?? 8),
-    allowSimulatedGps: Boolean(row.allow_simulated_gps),
-    kioskEnabled: Boolean(row.kiosk_enabled),
-    createdAt: toIso(row.created_at),
+    workdayHours: Number(row.workdayHours ?? 8),
+    allowSimulatedGps: Boolean(row.allowSimulatedGps),
+    kioskEnabled: Boolean(row.kioskEnabled),
+    createdAt: toIso(row.createdAt),
   };
 }
 
@@ -60,32 +49,28 @@ function deriveInitials(name: string): string {
 }
 
 export async function getOrganizationById(id: string): Promise<Organization | null> {
-  const { rows } = await query<OrgRow>(
-    `select id, name, slug, timezone, workdays, workday_hours, allow_simulated_gps, kiosk_enabled, created_at
-     from public.organizations
-     where id = $1
-     limit 1`,
-    [id]
-  );
-  return rows[0] ? mapOrganization(rows[0]) : null;
+  const row = await getPrisma().organization.findUnique({ where: { id } });
+  return row ? mapOrganization(row) : null;
 }
 
 export async function listOrganizationsForEmail(
   email: string
 ): Promise<Array<Organization & { appRole: AppRole; memberId: string }>> {
-  const { rows } = await query<OrgRow & { app_role: AppRole; member_id: string }>(
-    `select o.id, o.name, o.slug, o.timezone, o.workdays, o.workday_hours, o.allow_simulated_gps, o.kiosk_enabled, o.created_at,
-            m.app_role, m.id as member_id
-     from public.organizations o
-     join public.team_members m on m.org_id = o.id
-     where lower(m.email) = lower($1)
-     order by o.created_at asc`,
-    [email.trim()]
-  );
-  return rows.map((row) => ({
-    ...mapOrganization(row),
-    appRole: row.app_role === "project_manager" ? "project_manager" : "developer",
-    memberId: row.member_id,
+  const memberships = await getPrisma().teamMember.findMany({
+    where: {
+      email: {
+        equals: email.trim(),
+        mode: "insensitive",
+      },
+    },
+    include: { organization: true },
+    orderBy: { organization: { createdAt: "asc" } },
+  });
+
+  return memberships.map((m) => ({
+    ...mapOrganization(m.organization),
+    appRole: m.appRole === "project_manager" ? "project_manager" : "developer",
+    memberId: m.id,
   }));
 }
 
@@ -112,65 +97,57 @@ export async function createOrganizationForUser(input: {
       ? input.workdayHours
       : 8;
 
-  return withTransaction(async (client) => {
-    const orgRes = await client.query<OrgRow>(
-      `insert into public.organizations
-         (id, name, slug, timezone, workdays, workday_hours, allow_simulated_gps, kiosk_enabled)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)
-       returning id, name, slug, timezone, workdays, workday_hours, allow_simulated_gps, kiosk_enabled, created_at`,
-      [
-        orgId,
-        cleanName,
+  return getPrisma().$transaction(async (tx) => {
+    const orgRow = await tx.organization.create({
+      data: {
+        id: orgId,
+        name: cleanName,
         slug,
         timezone,
         workdays,
         workdayHours,
-        Boolean(input.allowSimulatedGps ?? false),
-        Boolean(input.kioskEnabled ?? true),
-      ]
-    );
+        allowSimulatedGps: Boolean(input.allowSimulatedGps ?? false),
+        kioskEnabled: Boolean(input.kioskEnabled ?? true),
+      },
+    });
 
     const officeId = `office-${crypto.randomUUID()}`;
     const code = `${slugifyOrgName(cleanName).slice(0, 3).toUpperCase()}-01`;
-    await client.query(
-      `insert into public.geofence_offices
-         (id, org_id, name, code, address, lat, lng, radius_meters, max_accuracy_meters, timezone, kiosk_secret, is_default)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true)`,
-      [
-        officeId,
+    await tx.geofenceOffice.create({
+      data: {
+        id: officeId,
         orgId,
-        `${cleanName} HQ`,
+        name: `${cleanName} HQ`,
         code,
-        "Update your headquarters address in Geofence offices",
-        12.9716,
-        77.5946,
-        150,
-        100,
+        address: "Update your headquarters address in Geofence offices",
+        lat: 12.9716,
+        lng: 77.5946,
+        radiusMeters: 150,
+        maxAccuracyMeters: 100,
         timezone,
-        generateKioskSecret(),
-      ]
-    );
+        kioskSecret: generateKioskSecret(),
+        isDefault: true,
+      },
+    });
 
-    const memberId = `emp-${crypto.randomUUID()}`;
-    await client.query(
-      `insert into public.team_members
-         (id, org_id, name, initials, role, app_role, department, email, default_office_id, current_status)
-       values ($1, $2, $3, $4, $5, 'project_manager', $6, $7, $8, 'pending')`,
-      [
-        memberId,
+    const memberRow = await tx.teamMember.create({
+      data: {
         orgId,
-        input.creator.name,
-        deriveInitials(input.creator.name),
-        "Workspace Admin",
-        input.creator.department || "Leadership",
-        input.creator.email.toLowerCase(),
-        officeId,
-      ]
-    );
+        name: input.creator.name,
+        initials: deriveInitials(input.creator.name),
+        role: "Workspace Admin",
+        appRole: "project_manager",
+        department: input.creator.department || "Leadership",
+        email: input.creator.email.toLowerCase(),
+        defaultOfficeId: officeId,
+        currentStatus: "pending",
+      },
+      select: { id: true },
+    });
 
     return {
-      org: mapOrganization(orgRes.rows[0]),
-      memberId,
+      org: mapOrganization(orgRow),
+      memberId: memberRow.id,
     };
   });
 }
@@ -186,28 +163,31 @@ export async function updateOrganization(
     kioskEnabled: boolean;
   }>
 ): Promise<Organization | null> {
-  const sets: string[] = [];
-  const params: unknown[] = [];
+  const data: Partial<{
+    name: string;
+    timezone: string;
+    workdays: number[];
+    workdayHours: number;
+    allowSimulatedGps: boolean;
+    kioskEnabled: boolean;
+  }> = {};
 
   if (typeof patch.name === "string" && patch.name.trim()) {
-    params.push(patch.name.trim());
-    sets.push(`name = $${params.length}`);
+    data.name = patch.name.trim();
   }
   if (typeof patch.timezone === "string" && patch.timezone.trim()) {
     const tz = patch.timezone.trim();
     if (!isValidTimezone(tz)) {
       throw new Error(`Invalid IANA timezone: ${tz}`);
     }
-    params.push(tz);
-    sets.push(`timezone = $${params.length}`);
+    data.timezone = tz;
   }
   if (Array.isArray(patch.workdays)) {
     const cleanDays = Array.from(
       new Set(patch.workdays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))
     ).sort((a, b) => a - b);
     if (cleanDays.length > 0) {
-      params.push(cleanDays);
-      sets.push(`workdays = $${params.length}`);
+      data.workdays = cleanDays;
     }
   }
   if (
@@ -216,31 +196,36 @@ export async function updateOrganization(
     patch.workdayHours >= 1 &&
     patch.workdayHours <= 16
   ) {
-    params.push(Number(patch.workdayHours.toFixed(2)));
-    sets.push(`workday_hours = $${params.length}`);
+    data.workdayHours = Number(patch.workdayHours.toFixed(2));
   }
   if (typeof patch.allowSimulatedGps === "boolean") {
-    params.push(patch.allowSimulatedGps);
-    sets.push(`allow_simulated_gps = $${params.length}`);
+    data.allowSimulatedGps = patch.allowSimulatedGps;
   }
   if (typeof patch.kioskEnabled === "boolean") {
-    params.push(patch.kioskEnabled);
-    sets.push(`kiosk_enabled = $${params.length}`);
+    data.kioskEnabled = patch.kioskEnabled;
   }
 
-  if (sets.length === 0) {
+  if (Object.keys(data).length === 0) {
     return getOrganizationById(orgId);
   }
 
-  params.push(orgId);
-  const { rows } = await query<OrgRow>(
-    `update public.organizations
-     set ${sets.join(", ")}
-     where id = $${params.length}
-     returning id, name, slug, timezone, workdays, workday_hours, allow_simulated_gps, kiosk_enabled, created_at`,
-    params
-  );
-  return rows[0] ? mapOrganization(rows[0]) : null;
+  try {
+    const row = await getPrisma().organization.update({
+      where: { id: orgId },
+      data,
+    });
+    return mapOrganization(row);
+  } catch (err) {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code?: string }).code === "P2025"
+    ) {
+      return null;
+    }
+    throw err;
+  }
 }
 
 export async function inviteMemberToOrg(input: {
@@ -252,110 +237,82 @@ export async function inviteMemberToOrg(input: {
   appRole: AppRole;
   defaultOfficeId?: string | null;
 }): Promise<{ member: TeamMember } | { error: string }> {
+  const prisma = getPrisma();
   const email = input.email.trim().toLowerCase();
-  const existing = await query<{ id: string }>(
-    `select id from public.team_members where org_id = $1 and lower(email) = $2 limit 1`,
-    [input.orgId, email]
-  );
-  if (existing.rows[0]) {
+
+  const existing = await prisma.teamMember.findFirst({
+    where: {
+      orgId: input.orgId,
+      email: { equals: email, mode: "insensitive" },
+    },
+    select: { id: true },
+  });
+  if (existing) {
     return { error: "A member with this email already exists in this organization." };
   }
 
   let defaultOfficeId = input.defaultOfficeId?.trim() || null;
   if (defaultOfficeId) {
-    const offCheck = await query<{ id: string }>(
-      `select id from public.geofence_offices where id = $1 and org_id = $2 limit 1`,
-      [defaultOfficeId, input.orgId]
-    );
-    if (!offCheck.rows[0]) {
+    const offCheck = await prisma.geofenceOffice.findFirst({
+      where: { id: defaultOfficeId, orgId: input.orgId },
+      select: { id: true },
+    });
+    if (!offCheck) {
       return { error: "Selected default office does not belong to this organization." };
     }
   } else {
-    const offRes = await query<{ id: string }>(
-      `select id from public.geofence_offices where org_id = $1 order by is_default desc, created_at asc limit 1`,
-      [input.orgId]
-    );
-    defaultOfficeId = offRes.rows[0]?.id ?? null;
+    const offRes = await prisma.geofenceOffice.findFirst({
+      where: { orgId: input.orgId },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+      select: { id: true },
+    });
+    defaultOfficeId = offRes?.id ?? null;
   }
 
-  const memberId = `emp-${crypto.randomUUID()}`;
-  let rows: Array<{
-    id: string;
-    org_id: string;
-    name: string;
-    initials: string;
-    role: string;
-    app_role: AppRole;
-    department: string;
-    email: string;
-    default_office_id: string | null;
-    current_status: TeamMember["currentStatus"];
-    last_check_time: Date | string | null;
-    last_office_name: string | null;
-    last_distance_meters: number | null;
-  }>;
   try {
-    const res = await query<{
-      id: string;
-      org_id: string;
-      name: string;
-      initials: string;
-      role: string;
-      app_role: AppRole;
-      department: string;
-      email: string;
-      default_office_id: string | null;
-      current_status: TeamMember["currentStatus"];
-      last_check_time: Date | string | null;
-      last_office_name: string | null;
-      last_distance_meters: number | null;
-    }>(
-      `insert into public.team_members
-         (id, org_id, name, initials, role, app_role, department, email, default_office_id, current_status)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
-       returning id, org_id, name, initials, role, app_role, department, email, default_office_id, current_status, last_check_time, last_office_name, last_distance_meters`,
-      [
-        memberId,
-        input.orgId,
-        input.name.trim(),
-        deriveInitials(input.name),
-        input.role.trim() || "Team Member",
-        input.appRole,
-        input.department.trim() || "General",
+    const r = await prisma.teamMember.create({
+      data: {
+        orgId: input.orgId,
+        name: input.name.trim(),
+        initials: deriveInitials(input.name),
+        role: input.role.trim() || "Team Member",
+        appRole: input.appRole,
+        department: input.department.trim() || "General",
         email,
         defaultOfficeId,
-      ]
-    );
-    rows = res.rows;
+        currentStatus: "pending",
+      },
+    });
+
+    return {
+      member: {
+        id: r.id,
+        orgId: r.orgId,
+        name: r.name,
+        initials: r.initials,
+        role: r.role,
+        appRole: r.appRole === "project_manager" ? "project_manager" : "developer",
+        department: r.department,
+        email: r.email,
+        defaultOfficeId: r.defaultOfficeId ?? "",
+        currentStatus: r.currentStatus as TeamMember["currentStatus"],
+        ...(r.lastCheckTime ? { lastCheckTime: toIso(r.lastCheckTime) } : {}),
+        ...(r.lastOfficeName ? { lastOfficeName: r.lastOfficeName } : {}),
+        ...(r.lastDistanceMeters !== null
+          ? { lastDistanceMeters: r.lastDistanceMeters }
+          : {}),
+      },
+    };
   } catch (err) {
     if (
       err &&
       typeof err === "object" &&
       "code" in err &&
-      (err as { code?: string }).code === "23505"
+      ((err as { code?: string }).code === "P2002" ||
+        (err as { code?: string }).code === "23505")
     ) {
       return { error: "A member with this email already exists in this organization." };
     }
     throw err;
   }
-  const r = rows[0];
-  return {
-    member: {
-      id: r.id,
-      orgId: r.org_id,
-      name: r.name,
-      initials: r.initials,
-      role: r.role,
-      appRole: r.app_role === "project_manager" ? "project_manager" : "developer",
-      department: r.department,
-      email: r.email,
-      defaultOfficeId: r.default_office_id ?? "",
-      currentStatus: r.current_status,
-      ...(r.last_check_time ? { lastCheckTime: toIso(r.last_check_time) } : {}),
-      ...(r.last_office_name ? { lastOfficeName: r.last_office_name } : {}),
-      ...(r.last_distance_meters !== null
-        ? { lastDistanceMeters: r.last_distance_meters }
-        : {}),
-    },
-  };
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, connection } from "next/server";
 import { requireProjectManager } from "@/lib/auth";
 import { getCurrentMonthKey, isValidMonthKey } from "@/lib/attendance-report";
 import { getPayrollReport } from "@/lib/analytics";
+import { isFeatureEnabled } from "@/lib/feature-flags";
 
 function escapeCsvCell(value: string | number): string {
   const raw = String(value ?? "");
@@ -16,6 +17,14 @@ export async function GET(request: NextRequest) {
   await connection();
   const auth = await requireProjectManager();
   if (auth.errorResponse) return auth.errorResponse;
+
+  const enabled = await isFeatureEnabled(auth.user.orgId, "payroll_export");
+  if (!enabled) {
+    return NextResponse.json(
+      { error: "Payroll exports are disabled by feature flag for this workspace." },
+      { status: 403 }
+    );
+  }
 
   const { searchParams } = new URL(request.url);
   const requestedMonth = searchParams.get("month");
@@ -82,7 +91,7 @@ export async function GET(request: NextRequest) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "presently";
 
-  return new NextResponse(lines.join("\r\n"), {
+  return new NextResponse(`\uFEFF${lines.join("\r\n")}`, {
     status: 200,
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

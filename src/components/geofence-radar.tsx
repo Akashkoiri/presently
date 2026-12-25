@@ -1,12 +1,25 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
-import { Map, Radar } from "lucide-react";
+import { Loader2, Map, Radar } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { GeofenceMap } from "@/components/geofence-map";
 import type { GeofenceOffice, GeoPoint, GeoValidationResult } from "@/lib/types";
 import { formatCoord, formatDistance, offsetCoordinate } from "@/lib/geo";
 import { cn } from "@/lib/utils";
+
+const GeofenceMap = dynamic(
+  () => import("@/components/geofence-map").then((mod) => mod.GeofenceMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="radar-grid-bg flex-1 min-h-[340px] flex items-center justify-center gap-2 text-xs font-mono text-muted-foreground">
+        <Loader2 className="size-3.5 animate-spin" />
+        Loading map...
+      </div>
+    ),
+  }
+);
 
 interface GeofenceRadarProps {
   office: GeofenceOffice | null;

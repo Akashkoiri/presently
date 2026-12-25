@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { requireProjectManager } from "@/lib/auth";
 import { inviteMemberToOrg } from "@/lib/orgs";
 import { dispatchWebhookEvent } from "@/lib/webhooks";
+import { checkRateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import type { AppRole } from "@/lib/types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -9,6 +10,17 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export async function POST(request: NextRequest) {
   const auth = await requireProjectManager();
   if (auth.errorResponse) return auth.errorResponse;
+
+  const rl = await checkRateLimitAsync(
+    `team-invite:${auth.user.orgId}:${auth.user.id}`,
+    {
+      limit: 20,
+      windowMs: 60_000,
+    }
+  );
+  if (!rl.allowed) {
+    return rateLimitExceededResponse(rl);
+  }
 
   let rawBody: unknown;
   try {

@@ -1,3 +1,4 @@
+import { CheckCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { VerificationStatus } from "@/lib/types";
 
@@ -37,7 +38,11 @@ export function VerificationBadge({
         className
       )}
     >
-      <span className={cn("size-1.5 shrink-0", dots[status])} aria-hidden />
+      {status === "verified" ? (
+        <CheckCheck className="size-3 shrink-0" strokeWidth={2.25} aria-hidden />
+      ) : (
+        <span className={cn("size-1.5 shrink-0", dots[status])} aria-hidden />
+      )}
       {labels[status]}
     </span>
   );

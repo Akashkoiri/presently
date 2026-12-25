@@ -1,7 +1,10 @@
-import { Pool, type PoolClient, type QueryResultRow } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { Pool } from "pg";
 
 declare global {
-  var __presentlyPgPool: Pool | undefined;
+  var __presentlyPrismaPool: Pool | undefined;
+  var __presentlyPrismaClient: PrismaClient | undefined;
 }
 
 function getDatabaseUrl(): string {
@@ -27,8 +30,8 @@ function isLocalhost(connectionString: string): boolean {
   }
 }
 
-export function getPool(): Pool {
-  if (!globalThis.__presentlyPgPool) {
+function getPgPool(): Pool {
+  if (!globalThis.__presentlyPrismaPool) {
     const connectionString = getDatabaseUrl();
     const caCert = process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
     const pool = new Pool({
@@ -46,38 +49,19 @@ export function getPool(): Pool {
     pool.on("error", (err) => {
       console.error("[pg-pool] unexpected idle client error:", err.message);
     });
-    globalThis.__presentlyPgPool = pool;
+    globalThis.__presentlyPrismaPool = pool;
   }
-  return globalThis.__presentlyPgPool;
+  return globalThis.__presentlyPrismaPool;
 }
 
-export async function query<T extends QueryResultRow = QueryResultRow>(
-  text: string,
-  params?: unknown[]
-) {
-  return getPool().query<T>(text, params);
+function createPrismaClient(): PrismaClient {
+  const adapter = new PrismaPg(getPgPool());
+  return new PrismaClient({ adapter });
 }
 
-export async function withTransaction<T>(
-  fn: (client: PoolClient) => Promise<T>
-): Promise<T> {
-  const client = await getPool().connect();
-  let rollbackError: Error | undefined;
-  try {
-    await client.query("BEGIN");
-    const result = await fn(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rbErr) {
-      rollbackError =
-        rbErr instanceof Error ? rbErr : new Error(String(rbErr));
-      console.error("[pg-tx] rollback failed:", rollbackError.message);
-    }
-    throw error;
-  } finally {
-    client.release(rollbackError);
+export function getPrisma(): PrismaClient {
+  if (!globalThis.__presentlyPrismaClient) {
+    globalThis.__presentlyPrismaClient = createPrismaClient();
   }
+  return globalThis.__presentlyPrismaClient;
 }

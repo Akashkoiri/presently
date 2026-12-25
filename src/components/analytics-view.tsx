@@ -12,7 +12,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, fetchAnalytics, queryKeys } from "@/lib/queries";
@@ -27,6 +27,7 @@ export function AnalyticsView() {
     queryKey: queryKeys.analytics(range),
     queryFn: ({ signal }) => fetchAnalytics(range, signal),
     staleTime: 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 
   const forbidden =
@@ -277,7 +278,7 @@ export function AnalyticsView() {
                   >
                     <div
                       className={cn(
-                        "w-full transition-colors",
+                        "w-full transition-[height,background-color] duration-500 ease-out motion-reduce:transition-none",
                         day.presentCount > 0
                           ? "bg-primary/85 group-hover:bg-primary"
                           : "bg-muted"
@@ -324,7 +325,7 @@ export function AnalyticsView() {
                   <div className="flex-1 h-2 bg-muted overflow-hidden">
                     <div
                       className={cn(
-                        "h-full",
+                        "h-full transition-[width] duration-500 ease-out motion-reduce:transition-none",
                         w.isWorkday ? "bg-primary" : "bg-muted-foreground/40"
                       )}
                       style={{ width: `${w.occupancyPct}%` }}
@@ -425,7 +426,10 @@ export function AnalyticsView() {
                     </div>
                     <div className="h-1.5 bg-muted overflow-hidden">
                       <div
-                        className={cn("h-full", ch.color)}
+                        className={cn(
+                          "h-full transition-[width] duration-500 ease-out motion-reduce:transition-none",
+                          ch.color
+                        )}
                         style={{ width: `${pct}%` }}
                       />
                     </div>

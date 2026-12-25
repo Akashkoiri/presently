@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MonthPicker } from "@/components/ui/month-picker";
@@ -61,6 +61,7 @@ export function TeamView() {
     queryKey: queryKeys.teamMonthly(selectedMonth),
     queryFn: ({ signal }) => fetchTeamWithStats(selectedMonth, signal),
     staleTime: STALE_TIMES.team,
+    placeholderData: keepPreviousData,
   });
 
   const forbidden =

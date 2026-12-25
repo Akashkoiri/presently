@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Link2,
@@ -20,7 +21,22 @@ import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GeofenceRadar } from "@/components/geofence-radar";
-import { OfficeAreaPickerMap } from "@/components/office-area-picker-map";
+
+const OfficeAreaPickerMap = dynamic(
+  () =>
+    import("@/components/office-area-picker-map").then(
+      (mod) => mod.OfficeAreaPickerMap
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="radar-grid-bg h-64 flex items-center justify-center gap-2 text-xs font-mono text-muted-foreground border border-border">
+        <Loader2 className="size-3.5 animate-spin" />
+        Loading area picker...
+      </div>
+    ),
+  }
+);
 import {
   fetchMe,
   fetchOffices,

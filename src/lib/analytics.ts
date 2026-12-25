@@ -1,4 +1,4 @@
-import { query } from "@/lib/db";
+import { getPrisma } from "@/lib/prisma";
 import { getOrganizationById } from "@/lib/orgs";
 import {
   formatMinutesAsClock,
@@ -72,35 +72,33 @@ export async function getPayrollReport(
   const start = new Date(Date.UTC(year, monthIndex, 1) - 86_400_000);
   const end = new Date(Date.UTC(year, monthIndex + 1, 1) + 86_400_000);
 
-  const [membersRes, recordsRes] = await Promise.all([
-    query<{
-      id: string;
-      name: string;
-      email: string;
-      department: string;
-      role: string;
-    }>(
-      `select id, name, email, department, role
-       from public.team_members
-       where org_id = $1
-       order by name asc`,
-      [orgId]
-    ),
-    query<{
-      employee_id: string;
-      type: CheckType;
-      timestamp: Date | string;
-      source: AttendanceSource;
-    }>(
-      `select employee_id, type, "timestamp", source
-       from public.attendance_records
-       where org_id = $1
-         and status = 'verified'
-         and "timestamp" >= $2
-         and "timestamp" < $3
-       order by "timestamp" asc`,
-      [orgId, start.toISOString(), end.toISOString()]
-    ),
+  const prisma = getPrisma();
+  const [membersRows, recordsRows] = await Promise.all([
+    prisma.teamMember.findMany({
+      where: { orgId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        department: true,
+        role: true,
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.attendanceRecord.findMany({
+      where: {
+        orgId,
+        status: "verified",
+        timestamp: { gte: start, lt: end },
+      },
+      select: {
+        employeeId: true,
+        type: true,
+        timestamp: true,
+        source: true,
+      },
+      orderBy: { timestamp: "asc" },
+    }),
   ]);
 
   const byEmployee = new Map<
@@ -108,20 +106,25 @@ export async function getPayrollReport(
     Array<{ type: CheckType; d: Date; dateKey: string; source: AttendanceSource }>
   >();
 
-  for (const r of recordsRes.rows) {
+  for (const r of recordsRows) {
     const d = r.timestamp instanceof Date ? r.timestamp : new Date(r.timestamp);
     const dateKey = getDateKeyInTimeZone(d, timeZone);
     if (dateKey.slice(0, 7) !== monthKey) continue;
-    const list = byEmployee.get(r.employee_id);
-    const item = { type: r.type, d, dateKey, source: r.source };
+    const list = byEmployee.get(r.employeeId);
+    const item = {
+      type: r.type as CheckType,
+      d,
+      dateKey,
+      source: r.source as AttendanceSource,
+    };
     if (list) list.push(item);
-    else byEmployee.set(r.employee_id, [item]);
+    else byEmployee.set(r.employeeId, [item]);
   }
 
   const nowMs = Date.now();
   const workdayMs = workdayHours * 3_600_000;
 
-  const rows: PayrollRow[] = membersRes.rows.map((m) => {
+  const rows: PayrollRow[] = membersRows.map((m) => {
     const recs = byEmployee.get(m.id) ?? [];
     const byDate = new Map<string, typeof recs>();
     let gpsChecks = 0;
@@ -297,51 +300,47 @@ export async function getOrgAnalytics(
   startDate.setDate(startDate.getDate() - safeRange);
   startDate.setHours(0, 0, 0, 0);
 
-  const [membersRes, officesRes, recordsRes] = await Promise.all([
-    query<{
-      id: string;
-      name: string;
-      department: string;
-      current_status: string;
-    }>(
-      `select id, name, department, current_status
-       from public.team_members
-       where org_id = $1`,
-      [orgId]
-    ),
-    query<{
-      id: string;
-      name: string;
-      radius_meters: number;
-    }>(
-      `select id, name, radius_meters
-       from public.geofence_offices
-       where org_id = $1
-       order by is_default desc, created_at asc`,
-      [orgId]
-    ),
-    query<{
-      employee_id: string;
-      office_id: string | null;
-      office_name: string;
-      type: CheckType;
-      timestamp: Date | string;
-      distance_meters: number;
-      source: AttendanceSource;
-    }>(
-      `select employee_id, office_id, office_name, type, "timestamp", distance_meters, source
-       from public.attendance_records
-       where org_id = $1
-         and status = 'verified'
-         and "timestamp" >= $2
-       order by "timestamp" asc`,
-      [orgId, startDate.toISOString()]
-    ),
+  const prisma = getPrisma();
+  const [members, officesRows, recordsRows] = await Promise.all([
+    prisma.teamMember.findMany({
+      where: { orgId },
+      select: {
+        id: true,
+        name: true,
+        department: true,
+        currentStatus: true,
+      },
+    }),
+    prisma.geofenceOffice.findMany({
+      where: { orgId },
+      select: {
+        id: true,
+        name: true,
+        radiusMeters: true,
+      },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+    }),
+    prisma.attendanceRecord.findMany({
+      where: {
+        orgId,
+        status: "verified",
+        timestamp: { gte: startDate },
+      },
+      select: {
+        employeeId: true,
+        officeId: true,
+        officeName: true,
+        type: true,
+        timestamp: true,
+        distanceMeters: true,
+        source: true,
+      },
+      orderBy: { timestamp: "asc" },
+    }),
   ]);
 
-  const members = membersRes.rows;
   const totalMembers = members.length;
-  const activeNow = members.filter((m) => m.current_status === "in_office").length;
+  const activeNow = members.filter((m) => m.currentStatus === "in_office").length;
   const memberDeptMap = new Map(members.map((m) => [m.id, m.department || "General"]));
 
   const dailyBuckets = new Map<
@@ -395,17 +394,17 @@ export async function getOrgAnalytics(
       radiusMeters: number;
     }
   >();
-  for (const o of officesRes.rows) {
+  for (const o of officesRows) {
     officeAgg.set(o.id, {
       officeName: o.name,
       totalChecks: 0,
       uniqueEmployees: new Set(),
       distanceSum: 0,
-      radiusMeters: o.radius_meters,
+      radiusMeters: o.radiusMeters,
     });
   }
 
-  for (const r of recordsRes.rows) {
+  for (const r of recordsRows) {
     const d = r.timestamp instanceof Date ? r.timestamp : new Date(r.timestamp);
     const dateKey = getDateKeyInTimeZone(d, timeZone);
     const bucket = dailyBuckets.get(dateKey);
@@ -416,7 +415,7 @@ export async function getOrgAnalytics(
     else gpsTotal++;
 
     if (r.type === "check_in") {
-      const firstKey = `${dateKey}:${r.employee_id}`;
+      const firstKey = `${dateKey}:${r.employeeId}`;
       if (!firstCheckInSeen.has(firstKey)) {
         firstCheckInSeen.add(firstKey);
         checkInMinSum += getMinutesOfDayInTimeZone(d, timeZone);
@@ -424,23 +423,23 @@ export async function getOrgAnalytics(
       }
     }
 
-    if (r.office_id && officeAgg.has(r.office_id)) {
-      const oa = officeAgg.get(r.office_id)!;
+    if (r.officeId && officeAgg.has(r.officeId)) {
+      const oa = officeAgg.get(r.officeId)!;
       oa.totalChecks++;
-      oa.uniqueEmployees.add(r.employee_id);
-      oa.distanceSum += Number(r.distance_meters ?? 0);
+      oa.uniqueEmployees.add(r.employeeId);
+      oa.distanceSum += Number(r.distanceMeters ?? 0);
     }
 
-    bucket.presentEmployees.add(r.employee_id);
+    bucket.presentEmployees.add(r.employeeId);
     if (r.type === "check_in") bucket.checkIns++;
     if (r.source === "qr_kiosk") bucket.qrChecks++;
     else if (r.source === "simulated") bucket.simulatedChecks++;
     else bucket.gpsChecks++;
 
-    const list = bucket.byEmployee.get(r.employee_id);
-    const item = { type: r.type, ms: d.getTime() };
+    const list = bucket.byEmployee.get(r.employeeId);
+    const item = { type: r.type as CheckType, ms: d.getTime() };
     if (list) list.push(item);
-    else bucket.byEmployee.set(r.employee_id, [item]);
+    else bucket.byEmployee.set(r.employeeId, [item]);
   }
 
   const todayKey = getDateKeyInTimeZone(new Date(), timeZone);
@@ -542,15 +541,13 @@ export async function getOrgAnalytics(
     };
   });
 
-  const activeByOfficeRes = await query<{ last_office_name: string | null; count: string }>(
-    `select last_office_name, count(*)::text as count
-     from public.team_members
-     where org_id = $1 and current_status = 'in_office'
-     group by last_office_name`,
-    [orgId]
-  );
+  const activeByOfficeRows = await prisma.teamMember.groupBy({
+    by: ["lastOfficeName"],
+    where: { orgId, currentStatus: "in_office" },
+    _count: { _all: true },
+  });
   const activeOfficeNameMap = new Map(
-    activeByOfficeRes.rows.map((r) => [r.last_office_name ?? "", Number(r.count)])
+    activeByOfficeRows.map((r) => [r.lastOfficeName ?? "", r._count._all])
   );
 
   const officeUtilization = Array.from(officeAgg.entries()).map(([officeId, o]) => ({

@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   Download,
+  Flag,
   Loader2,
   Plus,
   Send,
@@ -27,23 +28,25 @@ import {
 } from "@/components/ui/select";
 import { getCurrentMonthKey } from "@/lib/attendance-report";
 import {
+  fetchFeatureFlags,
   fetchMe,
   fetchOffices,
   fetchOrganizations,
   fetchWebhooks,
   queryKeys,
 } from "@/lib/queries";
+import type { FeatureFlagKey } from "@/lib/feature-flags";
 import type { AppRole, WebhookConfig, WebhookEventType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const DAY_LABELS = [
-  { dow: 0, label: "Sun" },
   { dow: 1, label: "Mon" },
   { dow: 2, label: "Tue" },
   { dow: 3, label: "Wed" },
   { dow: 4, label: "Thu" },
   { dow: 5, label: "Fri" },
   { dow: 6, label: "Sat" },
+  { dow: 0, label: "Sun" },
 ];
 
 const WEBHOOK_EVENTS: Array<{ id: WebhookEventType; label: string }> = [
@@ -83,10 +86,18 @@ export function SettingsView() {
 
   const isPm = meRes.data?.appRole === "project_manager";
 
+  const featureFlagsRes = useQuery({
+    queryKey: queryKeys.featureFlags,
+    queryFn: ({ signal }) => fetchFeatureFlags(signal),
+    enabled: Boolean(meRes.data),
+  });
+  const webhooksEnabled = featureFlagsRes.data?.flags.webhooks ?? true;
+  const payrollExportEnabled = featureFlagsRes.data?.flags.payroll_export ?? true;
+
   const webhooksRes = useQuery({
     queryKey: queryKeys.webhooks,
     queryFn: ({ signal }) => fetchWebhooks(signal),
-    enabled: isPm,
+    enabled: isPm && webhooksEnabled,
   });
 
   const currentOrg = orgsRes.data?.currentOrg ?? null;
@@ -122,6 +133,8 @@ export function SettingsView() {
   const [savingOrg, setSavingOrg] = useState(false);
   const [orgMessage, setOrgMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [orgSwitchError, setOrgSwitchError] = useState<string | null>(null);
+  const [togglingFlagKey, setTogglingFlagKey] = useState<FeatureFlagKey | null>(null);
+  const [flagMessage, setFlagMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   // Create new org state
   const [newOrgName, setNewOrgName] = useState("");
@@ -162,6 +175,31 @@ export function SettingsView() {
         : workdays
       : [...workdays, dow].sort((a, b) => a - b);
     updateOrgDraft({ workdays: next });
+  };
+
+  const handleToggleFlag = async (key: FeatureFlagKey, enabled: boolean) => {
+    setTogglingFlagKey(key);
+    setFlagMessage(null);
+    try {
+      const res = await fetch("/api/feature-flags", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, enabled }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(json.error || "Could not update feature flag.");
+      }
+      queryClient.setQueryData(queryKeys.featureFlags, json);
+      setFlagMessage({ kind: "success", text: "Feature flag updated." });
+    } catch (err) {
+      setFlagMessage({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Could not update feature flag.",
+      });
+    } finally {
+      setTogglingFlagKey(null);
+    }
   };
 
   const handleSaveOrg = async (e: React.FormEvent) => {
@@ -392,8 +430,8 @@ export function SettingsView() {
           Workspace, Payroll &amp; Integrations
         </h2>
         <p className="text-xs text-muted-foreground mt-0.5">
-          Manage multi-tenant organizations, schedules, payroll exports, and
-          real-time webhooks.
+          Manage organizations, schedules, payroll exports, and real-time
+          webhooks.
         </p>
       </div>
 
@@ -401,7 +439,7 @@ export function SettingsView() {
       <section className="border border-border bg-card p-5 flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <Building2 className="size-4 text-primary" />
-          <h3 className="text-sm font-semibold">Organizations (Multi-Tenant)</h3>
+          <h3 className="text-sm font-semibold">Organizations</h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -667,7 +705,94 @@ export function SettingsView() {
             )}
           </section>
 
+          {/* Feature Flags */}
+          <section className="border border-border bg-card p-5 flex flex-col gap-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <Flag className="size-4 text-primary" />
+                <div>
+                  <h3 className="text-sm font-semibold">Feature Flags</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Enable or disable optional modules for this workspace. Environment variables (<code className="font-mono text-[11px]">FEATURE_FLAG_*</code>) override org settings.
+                  </p>
+                </div>
+              </div>
+              {flagMessage && (
+                <span
+                  className={cn(
+                    "text-xs",
+                    flagMessage.kind === "error"
+                      ? "text-destructive"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  )}
+                >
+                  {flagMessage.text}
+                </span>
+              )}
+            </div>
+
+            {featureFlagsRes.data && !featureFlagsRes.data.tableAvailable && (
+              <p className="text-xs text-amber-600 dark:text-amber-400 border border-amber-500/30 bg-amber-500/5 px-3 py-2">
+                Using default values and environment overrides. Run{" "}
+                <code className="font-mono">supabase/migrations/20261226_org_feature_flags.sql</code>{" "}
+                to persist per-org flag changes.
+              </p>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {(featureFlagsRes.data?.items ?? []).map((flag) => {
+                const disabled =
+                  flag.lockedByEnv || togglingFlagKey === flag.key;
+                return (
+                  <label
+                    key={flag.key}
+                    className={cn(
+                      "flex items-start justify-between gap-3 border border-border p-3 text-xs",
+                      disabled ? "opacity-75 cursor-not-allowed" : "cursor-pointer hover:bg-muted/30"
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-medium text-foreground">
+                          {flag.label}
+                        </span>
+                        <span
+                          className={cn(
+                            "text-[9px] font-mono uppercase px-1.5 py-0.5 border",
+                            flag.source === "env"
+                              ? "border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10"
+                              : flag.source === "org"
+                                ? "border-primary/40 text-primary bg-primary/10"
+                                : "border-border text-muted-foreground"
+                          )}
+                        >
+                          {flag.source}
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground text-[11px] mt-1">
+                        {flag.description}
+                      </p>
+                      {flag.lockedByEnv && (
+                        <p className="text-[10px] font-mono text-muted-foreground mt-1">
+                          Locked by {flag.envVar}
+                        </p>
+                      )}
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={flag.enabled}
+                      disabled={disabled}
+                      onChange={(e) => handleToggleFlag(flag.key, e.target.checked)}
+                      className="size-4 accent-primary mt-0.5 shrink-0"
+                    />
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+
           {/* Payroll-Ready Exports */}
+          {payrollExportEnabled && (
           <section className="border border-border bg-card p-5 flex flex-col gap-4">
             <div className="flex items-center justify-between flex-wrap gap-3">
               <div>
@@ -689,8 +814,10 @@ export function SettingsView() {
               </div>
             </div>
           </section>
+          )}
 
           {/* Outbound Webhooks */}
+          {webhooksEnabled && (
           <section className="border border-border bg-card p-5 flex flex-col gap-4">
             <div className="flex items-center gap-2">
               <Webhook className="size-4 text-primary" />
@@ -882,6 +1009,7 @@ export function SettingsView() {
               )}
             </div>
           </section>
+          )}
         </>
       )}
     </div>

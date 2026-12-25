@@ -1,6 +1,14 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { Loader2 } from "lucide-react";
 import { LoginForm } from "@/components/login-form";
+import { isDemoLoginEnabled } from "@/lib/auth";
+
+async function LoginContent() {
+  await connection();
+  const demoLoginEnabled = isDemoLoginEnabled();
+  return <LoginForm demoLoginEnabled={demoLoginEnabled} />;
+}
 
 export default function LoginPage() {
   return (
@@ -14,7 +22,7 @@ export default function LoginPage() {
         </div>
       }
     >
-      <LoginForm />
+      <LoginContent />
     </Suspense>
   );
 }

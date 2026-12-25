@@ -1,5 +1,6 @@
 import type { TeamMonthlyStat } from "@/lib/attendance-report";
 import type { OrgAnalyticsResponse } from "@/lib/analytics";
+import type { FeatureFlagItem, FeatureFlagsMap } from "@/lib/feature-flags";
 import type {
   AppRole,
   AttendanceRecord,
@@ -62,6 +63,7 @@ export const queryKeys = {
   analytics: (range: string) => ["analytics", range] as const,
   webhooks: ["webhooks"] as const,
   webhookDeliveries: (id: string) => ["webhooks", "deliveries", id] as const,
+  featureFlags: ["feature-flags"] as const,
   activeSession: ["dashboard", "active-session"] as const,
   teamMetrics: ["dashboard", "team-metrics"] as const,
   weeklyHours: ["dashboard", "weekly-hours"] as const,
@@ -226,4 +228,16 @@ export function fetchWebhookDeliveries(
     `/api/webhooks/${encodeURIComponent(webhookId)}/deliveries`,
     signal
   ).then((r) => r.deliveries);
+}
+
+export interface FeatureFlagsResponse {
+  flags: FeatureFlagsMap;
+  items: FeatureFlagItem[];
+  tableAvailable: boolean;
+}
+
+export function fetchFeatureFlags(
+  signal?: AbortSignal
+): Promise<FeatureFlagsResponse> {
+  return fetchJson<FeatureFlagsResponse>("/api/feature-flags", signal);
 }

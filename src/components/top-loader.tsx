@@ -131,12 +131,12 @@ function TopLoaderInner() {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-x-0 top-0 z-[100] h-[2px] pointer-events-none"
+      className="fixed inset-x-0 top-0 z-[100] h-[2px] pointer-events-none overflow-hidden"
     >
       <div
-        className="h-full bg-primary transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none"
+        className="h-full w-full origin-left bg-primary transition-[transform,opacity] duration-150 ease-out will-change-transform motion-reduce:transition-none"
         style={{
-          width: `${progress}%`,
+          transform: `scaleX(${progress / 100})`,
           opacity: visible ? 1 : 0,
         }}
       />

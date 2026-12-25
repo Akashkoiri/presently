@@ -1,8 +1,10 @@
 import crypto from "crypto";
 import dns from "dns/promises";
 import net from "net";
-import { query } from "@/lib/db";
+import { getPrisma } from "@/lib/prisma";
+import { isFeatureEnabled } from "@/lib/feature-flags";
 import type { WebhookEventType } from "@/lib/types";
+import type { Webhook as PrismaWebhook } from "@prisma/client";
 
 export const ALL_WEBHOOK_EVENTS: WebhookEventType[] = [
   "attendance.check_in",
@@ -168,18 +170,13 @@ async function readBoundedText(res: Response, maxBytes: number): Promise<string>
   }
 }
 
-interface WebhookRow {
-  id: string;
-  org_id: string;
-  name: string;
-  url: string;
-  secret: string;
-  events: string[];
-  active: boolean;
-}
+export type WebhookTarget = Pick<
+  PrismaWebhook,
+  "id" | "orgId" | "name" | "url" | "secret" | "events" | "active"
+>;
 
 export async function deliverWebhook(
-  webhook: WebhookRow,
+  webhook: WebhookTarget,
   event: WebhookEventType,
   data: Record<string, unknown>
 ): Promise<{
@@ -194,7 +191,7 @@ export async function deliverWebhook(
   const payload = {
     id: deliveryId,
     event,
-    orgId: webhook.org_id,
+    orgId: webhook.orgId,
     createdAt: new Date(timestamp * 1000).toISOString(),
     data,
   };
@@ -249,22 +246,19 @@ export async function deliverWebhook(
   const durationMs = Date.now() - startedAt;
 
   try {
-    await query(
-      `insert into public.webhook_deliveries
-         (id, webhook_id, org_id, event, payload, response_status, response_body, success, duration_ms)
-       values ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9)`,
-      [
-        deliveryId,
-        webhook.id,
-        webhook.org_id,
+    await getPrisma().webhookDelivery.create({
+      data: {
+        id: deliveryId,
+        webhookId: webhook.id,
+        orgId: webhook.orgId,
         event,
-        body,
+        payload: JSON.parse(body),
         responseStatus,
         responseBody,
         success,
         durationMs,
-      ]
-    );
+      },
+    });
   } catch (err) {
     console.error("[webhooks] failed to record delivery:", deliveryId, err instanceof Error ? err.message : err);
   }
@@ -282,12 +276,25 @@ export async function dispatchWebhookEvent(
   data: Record<string, unknown>
 ): Promise<void> {
   try {
-    const { rows } = await query<WebhookRow>(
-      `select id, org_id, name, url, secret, events, active
-       from public.webhooks
-       where org_id = $1 and active = true and $2 = any(events)`,
-      [orgId, event]
-    );
+    const enabled = await isFeatureEnabled(orgId, "webhooks");
+    if (!enabled) return;
+
+    const rows = await getPrisma().webhook.findMany({
+      where: {
+        orgId,
+        active: true,
+        events: { has: event },
+      },
+      select: {
+        id: true,
+        orgId: true,
+        name: true,
+        url: true,
+        secret: true,
+        events: true,
+        active: true,
+      },
+    });
     if (rows.length === 0) return;
 
     await Promise.allSettled(

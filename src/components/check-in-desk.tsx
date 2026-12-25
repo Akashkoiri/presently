@@ -336,10 +336,10 @@ export function CheckInDesk() {
       {/* Top quiet KPI strip — each card loads and resolves independently */}
       <section
         aria-label="Daily attendance summary"
-        className="grid grid-cols-2 lg:grid-cols-4 border border-border bg-card divide-y lg:divide-y-0 divide-x divide-border"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-border border border-border"
       >
         {/* KPI 1: Your status */}
-        <div className="px-4 py-3.5">
+        <div className="px-4 py-3.5 bg-card">
           <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
             Your status
           </p>
@@ -364,7 +364,7 @@ export function CheckInDesk() {
                 <span
                   className={cn(
                     "size-2 shrink-0",
-                    isClockedIn ? "bg-emerald-600" : "bg-zinc-400"
+                    isClockedIn ? "bg-emerald-600 status-dot-live" : "bg-zinc-400"
                   )}
                   aria-hidden
                 />
@@ -382,7 +382,7 @@ export function CheckInDesk() {
         </div>
 
         {/* KPI 2: Team in office */}
-        <div className="px-4 py-3.5">
+        <div className="px-4 py-3.5 bg-card">
           <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
             Team in office
           </p>
@@ -417,7 +417,7 @@ export function CheckInDesk() {
         </div>
 
         {/* KPI 3: Weekly hours */}
-        <div className="px-4 py-3.5">
+        <div className="px-4 py-3.5 bg-card">
           <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
             Weekly hours
           </p>
@@ -449,7 +449,7 @@ export function CheckInDesk() {
         </div>
 
         {/* KPI 4: Geofence pass rate */}
-        <div className="px-4 py-3.5">
+        <div className="px-4 py-3.5 bg-card">
           <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
             Geofence pass rate
           </p>
