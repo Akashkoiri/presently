@@ -34,10 +34,11 @@ function getPgPool(): Pool {
   if (!globalThis.__presentlyPrismaPool) {
     const connectionString = getDatabaseUrl();
     const caCert = process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
+    const isServerless = Boolean(process.env.VERCEL);
     const pool = new Pool({
       connectionString,
-      max: process.env.NODE_ENV === "production" ? 10 : 5,
-      idleTimeoutMillis: 30_000,
+      max: isServerless ? 2 : 5,
+      idleTimeoutMillis: isServerless ? 10_000 : 30_000,
       connectionTimeoutMillis: 10_000,
       ssl: isLocalhost(connectionString)
         ? false
