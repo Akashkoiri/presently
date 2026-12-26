@@ -200,7 +200,6 @@ export function CheckInDesk() {
             "GPS signal timed out. Make sure Location Services and Precise Location are enabled on your phone, then retry."
           );
         }
-        setShowSim(true);
       },
     });
   };
