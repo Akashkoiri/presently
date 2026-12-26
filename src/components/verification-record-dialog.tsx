@@ -129,7 +129,7 @@ export function VerificationRecordDialog({
         setCopied(false);
         if (dialogRef.current) dialogRef.current.returnValue = "";
       }}
-      className="w-[calc(100%-2rem)] max-w-[460px] max-h-[calc(100dvh-2rem)] overflow-y-auto overflow-x-hidden"
+      className="w-[calc(100%-2rem)] max-w-[460px] max-h-[calc(100dvh-5.5rem)] mt-16! mb-6! sm:my-auto! sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overflow-x-hidden"
     >
       {record &&
         (() => {

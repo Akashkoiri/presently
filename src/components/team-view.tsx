@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ChevronRight,
   Clock,
   Download,
   FileText,
@@ -35,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { KpiCard, KpiGrid } from "@/components/kpi-card";
 import { MemberStatusBadge } from "@/components/status-badge";
 import { cn } from "@/lib/utils";
 import {
@@ -291,90 +291,43 @@ export function TeamView() {
         </div>
       )}
 
-      {/* Filter pills */}
-      <div
-        role="group"
-        aria-label="Filter team by status"
-        className="inline-flex flex-wrap items-center gap-1.5"
-      >
-        {[
-          {
-            key: "all",
-            label: "All",
-            count: totalCount,
-            dot: null as string | null,
-            badgeClass: "bg-muted text-muted-foreground",
-            activeBadgeClass: "bg-foreground/10 text-foreground",
-          },
-          {
-            key: "in_office",
-            label: "In office",
-            count: counts.in_office,
-            dot: "bg-emerald-500",
-            badgeClass:
-              "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
-            activeBadgeClass:
-              "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300",
-          },
-          {
-            key: "clocked_out",
-            label: "Checked out",
-            count: counts.clocked_out,
-            dot: "bg-zinc-400 dark:bg-zinc-500",
-            badgeClass: "bg-muted text-muted-foreground",
-            activeBadgeClass: "bg-foreground/12 text-foreground",
-          },
-          {
-            key: "pending",
-            label: "Pending",
-            count: counts.pending,
-            dot: "bg-amber-500",
-            badgeClass: "bg-amber-500/12 text-amber-700 dark:text-amber-400",
-            activeBadgeClass:
-              "bg-amber-500/20 text-amber-700 dark:text-amber-300",
-          },
-        ].map((item) => {
-          const active = statusFilter === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              aria-pressed={active}
-              onClick={() =>
-                item.key === "all"
-                  ? setStatusFilter("all")
-                  : toggleStatusFilter(item.key)
-              }
-              className={cn(
-                "inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-[13px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-                active
-                  ? "border-border bg-card text-foreground shadow-xs"
-                  : "border-transparent bg-muted/45 text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-              )}
-            >
-              {item.dot && (
-                <span
-                  className={cn("size-2 rounded-full shrink-0", item.dot)}
-                  aria-hidden
-                />
-              )}
-              <span>{item.label}</span>
-              {loading ? (
-                <Skeleton className="h-4 w-5 rounded-full" />
-              ) : (
-                <span
-                  className={cn(
-                    "inline-flex min-w-[20px] items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-mono font-medium tabular-nums leading-none",
-                    active ? item.activeBadgeClass : item.badgeClass
-                  )}
-                >
-                  {item.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {/* Interactive status KPI cards */}
+      <KpiGrid ariaLabel="Filter team by status">
+        <KpiCard
+          label="All members"
+          loading={loading}
+          value={totalCount}
+          subtitle="Total team directory"
+          active={statusFilter === "all"}
+          onClick={() => setStatusFilter("all")}
+        />
+        <KpiCard
+          label="In office"
+          loading={loading}
+          value={counts.in_office}
+          tone="success"
+          subtitle="Currently checked in"
+          active={statusFilter === "in_office"}
+          onClick={() => toggleStatusFilter("in_office")}
+        />
+        <KpiCard
+          label="Checked out"
+          loading={loading}
+          value={counts.clocked_out}
+          subtitle="Completed shift"
+          active={statusFilter === "clocked_out"}
+          onClick={() => toggleStatusFilter("clocked_out")}
+        />
+        <KpiCard
+          label="Pending"
+          loading={loading}
+          value={counts.pending}
+          tone="warning"
+          subtitle="Not checked in yet"
+          active={statusFilter === "pending"}
+          onClick={() => toggleStatusFilter("pending")}
+        />
+      </KpiGrid>
 
       {/* Unified directory card with integrated search toolbar */}
       <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
@@ -522,7 +475,7 @@ export function TeamView() {
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-1 shrink-0 pl-2">
+                        <div className="flex items-center shrink-0 pl-2">
                           <div className="text-right leading-tight">
                             <div className="text-xs font-semibold font-mono tabular-nums text-foreground">
                               {daysPresent} {daysPresent === 1 ? "day" : "days"}
@@ -533,7 +486,6 @@ export function TeamView() {
                                 : shortMonthLabel}
                             </div>
                           </div>
-                          <ChevronRight className="size-4 text-muted-foreground/60 group-hover:text-foreground group-hover:translate-x-0.5 transition-all" />
                         </div>
                       </button>
 

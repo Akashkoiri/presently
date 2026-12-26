@@ -117,22 +117,38 @@
   }
 }
 
-/* Subtle custom scrollbars for a crisp modern feel */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* Slim scrollbars across the whole app (standard + legacy WebKit fallback) */
+* {
+  --scrollbar-thumb: color-mix(in oklch, var(--muted-foreground) 40%, transparent);
+  --scrollbar-thumb-hover: color-mix(in oklch, var(--muted-foreground) 60%, transparent);
+  --scrollbar-track: transparent;
+
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: color-mix(in oklch, var(--border) 90%, transparent);
-}
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
 }
 
 /* Crisp subtle entrance & live status micro-animations */
@@ -164,7 +180,37 @@
   animation: presently-status-pulse 2.2s ease-in-out infinite;
 }
 
-/* Native <dialog> scroll containment & crisp backdrop (Modern Web Guidance) */
+/* Native <dialog> scroll containment, crisp backdrop & smooth open/close (Modern Web Guidance) */
+dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog {
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+dialog[open] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(8px) scale(0.96);
+    }
+  }
+}
+
 dialog:modal {
   overscroll-behavior: contain;
   margin: auto;
@@ -177,10 +223,31 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background: oklch(0.14 0.01 286 / 38%);
-  backdrop-filter: blur(1px);
+  background-color: oklch(0.14 0.01 286 / 0%);
+  backdrop-filter: blur(0px);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog[open]::backdrop {
+  background-color: oklch(0.14 0.01 286 / 38%);
+  backdrop-filter: blur(1px);
+
+  @starting-style {
+    background-color: oklch(0.14 0.01 286 / 0%);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog::backdrop {
+    transition-duration: 100ms;
+  }
 }
 
 dialog:not([open]) {

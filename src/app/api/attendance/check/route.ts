@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { recordAttendanceCheck } from "@/lib/store";
 import { getOrganizationById } from "@/lib/orgs";
+import { isFeatureEnabled } from "@/lib/feature-flags";
 import { dispatchWebhookEvent } from "@/lib/webhooks";
 import { checkRateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import type { CheckType } from "@/lib/types";
@@ -59,6 +60,13 @@ export async function POST(request: NextRequest) {
   }
 
   if (source === "simulated") {
+    const testModeEnabled = await isFeatureEnabled(auth.user.orgId, "test_mode");
+    if (!testModeEnabled) {
+      return NextResponse.json(
+        { error: "Test mode (simulated GPS) is disabled for this workspace." },
+        { status: 403 }
+      );
+    }
     const org = await getOrganizationById(auth.user.orgId);
     if (org && !org.allowSimulatedGps) {
       return NextResponse.json(

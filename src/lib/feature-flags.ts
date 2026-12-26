@@ -1,6 +1,10 @@
 import { getPrisma } from "@/lib/prisma";
 
-export type FeatureFlagKey = "analytics" | "webhooks" | "payroll_export";
+export type FeatureFlagKey =
+  | "analytics"
+  | "webhooks"
+  | "payroll_export"
+  | "test_mode";
 
 export interface FeatureFlagDefinition {
   key: FeatureFlagKey;
@@ -33,6 +37,14 @@ export const FEATURE_FLAG_DEFINITIONS: readonly FeatureFlagDefinition[] = [
     description:
       "Allow Project Managers to download monthly payroll CSV and JSON reports.",
     envVar: "FEATURE_FLAG_PAYROLL_EXPORT",
+    defaultEnabled: true,
+  },
+  {
+    key: "test_mode",
+    label: "Test Mode",
+    description:
+      "Show the Test mode toggle and GPS coordinate simulator on the Check-in desk.",
+    envVar: "FEATURE_FLAG_TEST_MODE",
     defaultEnabled: true,
   },
 ] as const;

@@ -282,7 +282,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label="Open profile menu"
-                className="size-8 rounded-full border border-border bg-secondary text-[11px] font-mono font-medium text-foreground flex items-center justify-center shrink-0 hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="size-8 rounded-full border border-border bg-secondary text-[11px] font-mono font-semibold text-foreground flex items-center justify-center shrink-0 hover:bg-muted hover:border-foreground/25 data-popup-open:border-primary/60 data-popup-open:ring-2 data-popup-open:ring-primary/25 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 {currentUser ? (
                   currentUser.initials
@@ -290,39 +290,83 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Skeleton className="size-full rounded-full" />
                 )}
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" sideOffset={8} className="w-56">
+              <DropdownMenuContent
+                align="end"
+                sideOffset={8}
+                className="w-64 rounded-xl border border-border bg-popover/95 backdrop-blur-xl p-1.5 shadow-xl shadow-black/15 dark:shadow-black/50 ring-1 ring-foreground/5"
+              >
                 <DropdownMenuGroup>
-                  <DropdownMenuLabel className="font-normal">
+                  <DropdownMenuLabel className="p-0 font-normal">
                     {currentUser ? (
-                      <div className="flex flex-col gap-0.5 min-w-0">
-                        <p className="text-xs font-medium text-foreground truncate">
-                          {currentUser.name}
-                        </p>
-                        <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground truncate">
-                          {roleLabel}
-                        </p>
+                      <div className="rounded-lg bg-muted/40 border border-border/60 p-3 flex items-start gap-3">
+                        <div className="size-9 rounded-full bg-primary/12 text-primary border border-primary/25 font-mono text-xs font-semibold flex items-center justify-center shrink-0">
+                          {currentUser.initials}
+                        </div>
+                        <div className="flex flex-col min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-foreground leading-tight truncate">
+                            {currentUser.name}
+                          </p>
+                          {currentUser.email && (
+                            <p className="text-[11px] text-muted-foreground leading-tight truncate mt-0.5">
+                              {currentUser.email}
+                            </p>
+                          )}
+                          <span className="inline-flex items-center self-start mt-2 px-1.5 py-0.5 rounded-md bg-background/80 border border-border/70 text-[10px] font-mono uppercase tracking-wider text-muted-foreground leading-none">
+                            {roleLabel}
+                          </span>
+                        </div>
                       </div>
                     ) : meError ? (
-                      <button
-                        type="button"
-                        onClick={() => void refetchMe()}
-                        className="text-xs text-destructive hover:underline text-left"
-                      >
-                        Profile error — retry
-                      </button>
+                      <div className="p-2.5">
+                        <button
+                          type="button"
+                          onClick={() => void refetchMe()}
+                          className="text-xs text-destructive hover:underline text-left"
+                        >
+                          Profile error — retry
+                        </button>
+                      </div>
                     ) : (
-                      <div className="flex flex-col gap-1" aria-busy="true">
-                        <Skeleton className="h-3.5 w-28" />
-                        <Skeleton className="h-2.5 w-20" />
+                      <div
+                        className="rounded-lg bg-muted/40 border border-border/60 p-3 flex items-center gap-3"
+                        aria-busy="true"
+                      >
+                        <Skeleton className="size-9 rounded-full shrink-0" />
+                        <div className="flex flex-col gap-1.5 flex-1">
+                          <Skeleton className="h-3.5 w-28" />
+                          <Skeleton className="h-2.5 w-36" />
+                        </div>
                       </div>
                     )}
                   </DropdownMenuLabel>
                 </DropdownMenuGroup>
-                <DropdownMenuSeparator />
+
+                <DropdownMenuSeparator className="my-1.5 mx-1 bg-border/70" />
+
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    className="rounded-lg px-2.5 py-2 text-xs font-medium cursor-pointer"
+                    onClick={() => router.push("/history")}
+                  >
+                    <History className="size-3.5 text-muted-foreground" />
+                    Attendance log
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="rounded-lg px-2.5 py-2 text-xs font-medium cursor-pointer"
+                    onClick={() => router.push("/settings")}
+                  >
+                    <Settings className="size-3.5 text-muted-foreground" />
+                    Settings
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+
+                <DropdownMenuSeparator className="my-1.5 mx-1 bg-border/70" />
+
                 <DropdownMenuItem
                   variant="destructive"
                   disabled={signingOut}
                   onClick={handleSignOut}
+                  className="rounded-lg px-2.5 py-2 text-xs font-medium cursor-pointer"
                 >
                   {signingOut ? (
                     <Loader2 className="size-3.5 animate-spin" />

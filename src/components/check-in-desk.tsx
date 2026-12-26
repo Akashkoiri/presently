@@ -26,9 +26,11 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GeofenceRadar } from "@/components/geofence-radar";
+import { KpiCard, KpiGrid } from "@/components/kpi-card";
 import { VerificationBadge } from "@/components/status-badge";
 import {
   fetchActiveSession,
+  fetchFeatureFlags,
   fetchOffices,
   fetchPassRate,
   fetchRecentActivity,
@@ -91,6 +93,13 @@ export function CheckInDesk() {
     staleTime: STALE_TIMES.recentActivity,
   });
 
+  const featureFlagsRes = useQuery({
+    queryKey: queryKeys.featureFlags,
+    queryFn: ({ signal }) => fetchFeatureFlags(signal),
+    staleTime: STALE_TIMES.me,
+  });
+  const testModeEnabled = featureFlagsRes.data?.flags.test_mode ?? false;
+
   const offices = officesRes.data;
   const activeSession = activeSessionRes.data ?? null;
 
@@ -123,6 +132,7 @@ export function CheckInDesk() {
   } | null>(null);
 
   const [showSim, setShowSim] = useState(false);
+  const simActive = testModeEnabled && showSim;
   const [nowMs, setNowMs] = useState<number>(0);
 
   useEffect(() => {
@@ -332,155 +342,88 @@ export function CheckInDesk() {
 
   return (
     <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
-      {/* Top quiet KPI strip — each card loads and resolves independently */}
-      <section
-        aria-label="Daily attendance summary"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
-      >
-        {/* KPI 1: Your status */}
-        <div className="px-4 py-3.5 rounded-lg bg-card border border-border/80 shadow-xs">
-          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
-            Your status
-          </p>
-          {activeSessionRes.isPending ? (
-            <div className="flex flex-col gap-1.5 pt-0.5" aria-busy="true">
-              <Skeleton className="h-5 w-28" />
-              <Skeleton className="h-3.5 w-36" />
-            </div>
-          ) : activeSessionRes.isError ? (
-            <Button
-              type="button"
-              variant="link"
-              size="xs"
-              onClick={() => void activeSessionRes.refetch()}
-              className="text-red-700 dark:text-red-400 px-0 h-auto mt-0.5"
-            >
-              <RefreshCw className="size-3" /> Retry status
-            </Button>
-          ) : (
-            <>
-              <div className="flex items-center gap-2">
-                <span
-                  className={cn(
-                    "size-2 shrink-0",
-                    isClockedIn ? "bg-emerald-600 status-dot-live" : "bg-zinc-400"
-                  )}
-                  aria-hidden
-                />
-                <span className="text-base font-semibold tracking-tight text-foreground">
-                  {isClockedIn ? "On shift" : "Checked out"}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1 font-mono tabular-nums truncate">
-                {isClockedIn && activeSession
-                  ? `${formatDuration(activeSessionElapsedMs)} elapsed`
-                  : todayDateStr || "Ready to check in"}
-              </p>
-            </>
-          )}
-        </div>
+      {/* Top unified KPI strip — each card loads and resolves independently */}
+      <KpiGrid ariaLabel="Daily attendance summary">
+        <KpiCard
+          label="Your status"
+          loading={activeSessionRes.isPending}
+          error={activeSessionRes.isError}
+          errorLabel="Retry status"
+          onRetry={() => void activeSessionRes.refetch()}
+          leading={
+            <span
+              className={cn(
+                "size-2 rounded-full shrink-0",
+                isClockedIn ? "bg-emerald-600 status-dot-live" : "bg-zinc-400"
+              )}
+              aria-hidden
+            />
+          }
+          value={isClockedIn ? "On shift" : "Checked out"}
+          subtitle={
+            isClockedIn && activeSession
+              ? `${formatDuration(activeSessionElapsedMs)} elapsed`
+              : todayDateStr || "Ready to check in"
+          }
+        />
 
-        {/* KPI 2: Team in office */}
-        <div className="px-4 py-3.5 rounded-lg bg-card border border-border/80 shadow-xs">
-          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
-            Team in office
-          </p>
-          {teamMetricsRes.isPending ? (
-            <div className="flex flex-col gap-1.5 pt-0.5" aria-busy="true">
-              <Skeleton className="h-5 w-16" />
-              <Skeleton className="h-3.5 w-32" />
-            </div>
-          ) : teamMetricsRes.isError || !teamMetricsRes.data ? (
-            <Button
-              type="button"
-              variant="link"
-              size="xs"
-              onClick={() => void teamMetricsRes.refetch()}
-              className="text-red-700 dark:text-red-400 px-0 h-auto mt-0.5"
-            >
-              <RefreshCw className="size-3" /> Retry metrics
-            </Button>
-          ) : (
-            <>
-              <p className="text-base font-semibold font-mono tabular-nums text-foreground">
+        <KpiCard
+          label="Team in office"
+          loading={teamMetricsRes.isPending}
+          error={teamMetricsRes.isError || !teamMetricsRes.data}
+          errorLabel="Retry metrics"
+          onRetry={() => void teamMetricsRes.refetch()}
+          value={
+            teamMetricsRes.data ? (
+              <>
                 {teamMetricsRes.data.inOfficeCount}{" "}
-                <span className="text-muted-foreground font-normal text-sm">
+                <span className="text-muted-foreground font-normal text-base">
                   / {teamMetricsRes.data.totalTeamCount}
                 </span>
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Across {teamMetricsRes.data.officeCount} active offices
-              </p>
-            </>
-          )}
-        </div>
+              </>
+            ) : undefined
+          }
+          subtitle={
+            teamMetricsRes.data
+              ? `Across ${teamMetricsRes.data.officeCount} active ${teamMetricsRes.data.officeCount === 1 ? "office" : "offices"}`
+              : undefined
+          }
+        />
 
-        {/* KPI 3: Weekly hours */}
-        <div className="px-4 py-3.5 rounded-lg bg-card border border-border/80 shadow-xs">
-          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
-            Weekly hours
-          </p>
-          {weeklyHoursRes.isPending ? (
-            <div className="flex flex-col gap-1.5 pt-0.5" aria-busy="true">
-              <Skeleton className="h-5 w-20" />
-              <Skeleton className="h-3.5 w-28" />
-            </div>
-          ) : weeklyHoursRes.isError || weeklyHoursRes.data === undefined ? (
-            <Button
-              type="button"
-              variant="link"
-              size="xs"
-              onClick={() => void weeklyHoursRes.refetch()}
-              className="text-red-700 dark:text-red-400 px-0 h-auto mt-0.5"
-            >
-              <RefreshCw className="size-3" /> Retry hours
-            </Button>
-          ) : (
-            <>
-              <p className="text-base font-semibold font-mono tabular-nums text-foreground">
-                {formatDurationCompact(weeklyHoursRes.data)}
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Last 7 rolling days
-              </p>
-            </>
-          )}
-        </div>
+        <KpiCard
+          label="Weekly hours"
+          loading={weeklyHoursRes.isPending}
+          error={weeklyHoursRes.isError || weeklyHoursRes.data === undefined}
+          errorLabel="Retry hours"
+          onRetry={() => void weeklyHoursRes.refetch()}
+          value={
+            weeklyHoursRes.data !== undefined
+              ? formatDurationCompact(weeklyHoursRes.data)
+              : undefined
+          }
+          subtitle="Last 7 rolling days"
+        />
 
-        {/* KPI 4: Geofence pass rate */}
-        <div className="px-4 py-3.5 rounded-lg bg-card border border-border/80 shadow-xs">
-          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
-            Geofence pass rate
-          </p>
-          {passRateRes.isPending ? (
-            <div className="flex flex-col gap-1.5 pt-0.5" aria-busy="true">
-              <Skeleton className="h-5 w-14" />
-              <Skeleton className="h-3.5 w-36" />
-            </div>
-          ) : passRateRes.isError || !passRateRes.data ? (
-            <Button
-              type="button"
-              variant="link"
-              size="xs"
-              onClick={() => void passRateRes.refetch()}
-              className="text-red-700 dark:text-red-400 px-0 h-auto mt-0.5"
-            >
-              <RefreshCw className="size-3" /> Retry pass rate
-            </Button>
-          ) : (
-            <>
-              <p className="text-base font-semibold font-mono tabular-nums text-foreground">
-                {passRateRes.data.verificationRate}%
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                {passRateRes.data.flaggedTodayCount > 0
-                  ? `${passRateRes.data.flaggedTodayCount} flagged today`
-                  : "No flagged attempts today"}
-              </p>
-            </>
-          )}
-        </div>
-      </section>
+        <KpiCard
+          label="Geofence pass rate"
+          loading={passRateRes.isPending}
+          error={passRateRes.isError || !passRateRes.data}
+          errorLabel="Retry pass rate"
+          onRetry={() => void passRateRes.refetch()}
+          value={
+            passRateRes.data
+              ? `${passRateRes.data.verificationRate}%`
+              : undefined
+          }
+          subtitle={
+            passRateRes.data
+              ? passRateRes.data.flaggedTodayCount > 0
+                ? `${passRateRes.data.flaggedTodayCount} flagged today`
+                : "No flagged attempts today"
+              : undefined
+          }
+        />
+      </KpiGrid>
 
       {/* Main two-column operational desk */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -559,7 +502,7 @@ export function CheckInDesk() {
                     <Select
                       items={offices.map((office) => ({
                         value: office.id,
-                        label: `${office.name} (${office.code}) — ${office.radiusMeters} m radius`,
+                        label: office.name,
                       }))}
                       value={effectiveOfficeId}
                       onValueChange={(value) => {
@@ -578,7 +521,7 @@ export function CheckInDesk() {
                       <SelectContent align="start">
                         {offices.map((office) => (
                           <SelectItem key={office.id} value={office.id}>
-                            {office.name} ({office.code}) — {office.radiusMeters} m radius
+                            {office.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -599,16 +542,18 @@ export function CheckInDesk() {
                   <span className="text-xs font-medium text-foreground">
                     Location check
                   </span>
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    onClick={() => setShowSim((v) => !v)}
-                    className="font-mono text-[11px] text-muted-foreground hover:text-foreground px-0 h-auto"
-                  >
-                    <SlidersHorizontal className="size-3" />
-                    {showSim ? "Hide test mode" : "Test mode"}
-                  </Button>
+                  {testModeEnabled && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      onClick={() => setShowSim((v) => !v)}
+                      className="font-mono text-[11px] text-muted-foreground hover:text-foreground px-0 h-auto"
+                    >
+                      <SlidersHorizontal className="size-3" />
+                      {simActive ? "Hide test mode" : "Test mode"}
+                    </Button>
+                  )}
                 </div>
 
                 <p className="text-xs text-muted-foreground leading-relaxed flex items-center gap-1.5">
@@ -636,7 +581,7 @@ export function CheckInDesk() {
                   </Button>
                 </div>
 
-                {showSim && (
+                {simActive && (
                   <div className="border border-dashed border-border bg-muted/40 p-3 flex flex-col gap-2">
                     <div className="flex flex-col gap-0.5">
                       <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
@@ -857,7 +802,7 @@ export function CheckInDesk() {
               point={point}
               validation={validation}
               source={source}
-              interactive={showSim}
+              interactive={simActive}
               onPointChange={handleSimulatedPointChange}
             />
           )}

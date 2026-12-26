@@ -17,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { MonthPicker } from "@/components/ui/month-picker";
 import { Skeleton } from "@/components/ui/skeleton";
+import { KpiCard, KpiGrid } from "@/components/kpi-card";
 import { MemberStatusBadge, VerificationBadge } from "@/components/status-badge";
 import { VerificationRecordDialog } from "@/components/verification-record-dialog";
 import {
@@ -363,83 +364,44 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
       )}
 
       {/* KPI summary strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
-          <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-            Days present
-          </span>
-          {loading ? (
-            <Skeleton className="h-7 w-20 mt-1" />
-          ) : (
-            <>
-              <span className="text-2xl font-semibold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                {activeSummary.daysPresent}
-              </span>
-              <span className="block text-[11px] text-muted-foreground mt-0.5 font-mono">
-                {viewMode === "all"
-                  ? `across ${monthlyBreakdown.length} ${monthlyBreakdown.length === 1 ? "month" : "months"}`
-                  : `${workingDaysElapsed} of ${workingDaysTotal} workdays elapsed`}
-              </span>
-            </>
-          )}
-        </div>
+      <KpiGrid ariaLabel="Member attendance summary">
+        <KpiCard
+          label="Days present"
+          loading={loading}
+          value={activeSummary.daysPresent}
+          tone="success"
+          subtitle={
+            viewMode === "all"
+              ? `across ${monthlyBreakdown.length} ${monthlyBreakdown.length === 1 ? "month" : "months"}`
+              : `${workingDaysElapsed} of ${workingDaysTotal} workdays elapsed`
+          }
+        />
 
-        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
-          <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-            Total hours
-          </span>
-          {loading ? (
-            <Skeleton className="h-7 w-24 mt-1" />
-          ) : (
-            <>
-              <span className="text-2xl font-semibold font-mono tabular-nums text-foreground">
-                {formatDurationMs(activeSummary.totalMs)}
-              </span>
-              <span className="block text-[11px] text-muted-foreground mt-0.5 font-mono">
-                {viewMode === "all"
-                  ? "all recorded shifts"
-                  : formatMonthLabel(selectedMonth)}
-              </span>
-            </>
-          )}
-        </div>
+        <KpiCard
+          label="Total hours"
+          loading={loading}
+          value={formatDurationMs(activeSummary.totalMs)}
+          subtitle={
+            viewMode === "all"
+              ? "all recorded shifts"
+              : formatMonthLabel(selectedMonth)
+          }
+        />
 
-        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
-          <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-            Check events
-          </span>
-          {loading ? (
-            <Skeleton className="h-7 w-16 mt-1" />
-          ) : (
-            <>
-              <span className="text-2xl font-semibold font-mono tabular-nums text-foreground">
-                {activeSummary.totalChecks}
-              </span>
-              <span className="block text-[11px] text-muted-foreground mt-0.5 font-mono">
-                {activeSummary.checkIns} in · {activeSummary.checkOuts} out
-              </span>
-            </>
-          )}
-        </div>
+        <KpiCard
+          label="Check events"
+          loading={loading}
+          value={activeSummary.totalChecks}
+          subtitle={`${activeSummary.checkIns} in · ${activeSummary.checkOuts} out`}
+        />
 
-        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
-          <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-            Avg. check-in
-          </span>
-          {loading ? (
-            <Skeleton className="h-7 w-20 mt-1" />
-          ) : (
-            <>
-              <span className="text-2xl font-semibold font-mono tabular-nums text-foreground">
-                {formatMinutesAsClock(activeSummary.averageCheckInMinutes)}
-              </span>
-              <span className="block text-[11px] text-muted-foreground mt-0.5 font-mono">
-                first verified entry/day
-              </span>
-            </>
-          )}
-        </div>
-      </div>
+        <KpiCard
+          label="Avg. check-in"
+          loading={loading}
+          value={formatMinutesAsClock(activeSummary.averageCheckInMinutes)}
+          subtitle="first verified entry/day"
+        />
+      </KpiGrid>
 
       {/* Month Calendar View (when viewing a single month) */}
       {viewMode === "month" && (

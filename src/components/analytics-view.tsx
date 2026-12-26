@@ -3,16 +3,13 @@
 import { useState } from "react";
 import {
   AlertTriangle,
-  Building2,
   CheckCircle2,
-  Clock,
   Info,
   Lock,
   RefreshCw,
-  TrendingUp,
-  Users,
 } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { KpiCard, KpiGrid } from "@/components/kpi-card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, fetchAnalytics, queryKeys } from "@/lib/queries";
@@ -147,55 +144,38 @@ export function AnalyticsView() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
-          {
-            label: "Avg daily attendance",
-            value: data ? `${data.summary.avgDailyAttendancePct}%` : null,
-            sub: data ? `${data.summary.activeNow} / ${data.summary.totalMembers} active now` : "",
-            icon: Users,
-          },
-          {
-            label: "Total hours logged",
-            value: data ? `${data.summary.totalHours}h` : null,
-            sub: data ? `${data.summary.overtimeHours}h overtime` : "",
-            icon: Clock,
-          },
-          {
-            label: "Peak occupancy day",
-            value: data ? data.summary.peakDayLabel : null,
-            sub: data ? `${data.summary.peakDayCount} unique check-ins` : "",
-            icon: TrendingUp,
-          },
-          {
-            label: "Avg check-in time",
-            value: data ? data.summary.avgCheckInTime : null,
-            sub: `${totalSourceChecks} verified events`,
-            icon: Building2,
-          },
-        ].map((kpi) => {
-          const Icon = kpi.icon;
-          return (
-            <div
-              key={kpi.label}
-              className="rounded-lg border border-border/80 bg-card shadow-xs p-4 flex flex-col gap-1.5"
-            >
-              <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-                <span className="truncate">{kpi.label}</span>
-                <Icon className="size-3.5 shrink-0" />
-              </div>
-              {kpi.value === null ? (
-                <Skeleton className="h-7 w-24 mt-1" />
-              ) : (
-                <p className="text-lg sm:text-xl font-semibold font-mono tabular-nums tracking-tight text-foreground truncate">
-                  {kpi.value}
-                </p>
-              )}
-              <p className="text-[11px] text-muted-foreground truncate">{kpi.sub}</p>
-            </div>
-          );
-        })}
-      </div>
+      <KpiGrid ariaLabel="Analytics summary">
+        <KpiCard
+          label="Avg daily attendance"
+          loading={!data}
+          value={data ? `${data.summary.avgDailyAttendancePct}%` : undefined}
+          subtitle={
+            data
+              ? `${data.summary.activeNow} / ${data.summary.totalMembers} active now`
+              : undefined
+          }
+        />
+        <KpiCard
+          label="Total hours logged"
+          loading={!data}
+          value={data ? `${data.summary.totalHours}h` : undefined}
+          subtitle={data ? `${data.summary.overtimeHours}h overtime` : undefined}
+        />
+        <KpiCard
+          label="Peak occupancy day"
+          loading={!data}
+          value={data?.summary.peakDayLabel}
+          subtitle={
+            data ? `${data.summary.peakDayCount} unique check-ins` : undefined
+          }
+        />
+        <KpiCard
+          label="Avg check-in time"
+          loading={!data}
+          value={data?.summary.avgCheckInTime}
+          subtitle={`${totalSourceChecks} verified events`}
+        />
+      </KpiGrid>
 
       {/* Actionable insights */}
       {data && data.insights.length > 0 && (

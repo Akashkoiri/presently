@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
-  ChevronRight,
   Download,
   Eye,
   LogIn,
@@ -30,6 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { KpiCard, KpiGrid } from "@/components/kpi-card";
 import { VerificationBadge } from "@/components/status-badge";
 import { VerificationRecordDialog } from "@/components/verification-record-dialog";
 import {
@@ -457,120 +457,48 @@ export function HistoryView() {
       </div>
 
       {/* Period summary KPI strip */}
-      <section
-        aria-label="Attendance summary metrics"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
-      >
-        {/* Total events */}
-        <div className="rounded-lg bg-card border border-border/80 shadow-xs px-4 py-3.5 flex flex-col gap-1">
-          <span className="text-[10px] font-mono uppercase tracking-[0.06em] text-muted-foreground">
-            Total events
-          </span>
-          {recordsLoading ? (
-            <>
-              <Skeleton className="h-7 w-14 mt-0.5" />
-              <Skeleton className="h-3.5 w-24" />
-            </>
-          ) : (
-            <>
-              <span className="text-xl sm:text-2xl font-semibold font-mono tabular-nums text-foreground leading-tight">
-                {stats.total}
-              </span>
-              <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
-                {stats.checkIns} in · {stats.checkOuts} out
-              </span>
-            </>
-          )}
-        </div>
+      <KpiGrid ariaLabel="Attendance summary metrics">
+        <KpiCard
+          label="Total events"
+          loading={recordsLoading}
+          value={stats.total}
+          subtitle={`${stats.checkIns} in · ${stats.checkOuts} out`}
+        />
 
-        {/* Pass rate */}
-        <div className="rounded-lg bg-card border border-border/80 shadow-xs px-4 py-3.5 flex flex-col gap-1">
-          <span className="text-[10px] font-mono uppercase tracking-[0.06em] text-muted-foreground">
-            Verification rate
-          </span>
-          {recordsLoading ? (
-            <>
-              <Skeleton className="h-7 w-16 mt-0.5" />
-              <Skeleton className="h-3.5 w-28" />
-            </>
-          ) : (
-            <>
-              <span
-                className={cn(
-                  "text-xl sm:text-2xl font-semibold font-mono tabular-nums leading-tight",
-                  stats.total === 0
-                    ? "text-muted-foreground"
-                    : stats.passRate >= 90
-                      ? "text-emerald-700 dark:text-emerald-400"
-                      : stats.passRate >= 70
-                        ? "text-amber-700 dark:text-amber-400"
-                        : "text-red-700 dark:text-red-400"
-                )}
-              >
-                {stats.total > 0 ? `${stats.passRate}%` : "—"}
-              </span>
-              <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
-                {stats.verified} of {stats.total} verified
-              </span>
-            </>
-          )}
-        </div>
+        <KpiCard
+          label="Verification rate"
+          loading={recordsLoading}
+          value={stats.total > 0 ? `${stats.passRate}%` : "—"}
+          tone={
+            stats.total === 0
+              ? "default"
+              : stats.passRate >= 90
+                ? "success"
+                : stats.passRate >= 70
+                  ? "warning"
+                  : "danger"
+          }
+          subtitle={`${stats.verified} of ${stats.total} verified`}
+        />
 
-        {/* Flagged attempts */}
-        <div className="rounded-lg bg-card border border-border/80 shadow-xs px-4 py-3.5 flex flex-col gap-1">
-          <span className="text-[10px] font-mono uppercase tracking-[0.06em] text-muted-foreground">
-            Flagged attempts
-          </span>
-          {recordsLoading ? (
-            <>
-              <Skeleton className="h-7 w-12 mt-0.5" />
-              <Skeleton className="h-3.5 w-32" />
-            </>
-          ) : (
-            <>
-              <span
-                className={cn(
-                  "text-xl sm:text-2xl font-semibold font-mono tabular-nums leading-tight inline-flex items-center gap-1.5",
-                  stats.flagged > 0
-                    ? "text-red-700 dark:text-red-400"
-                    : "text-foreground"
-                )}
-              >
-                {stats.flagged}
-                {stats.flagged > 0 && (
-                  <TriangleAlert className="size-4 shrink-0" aria-hidden />
-                )}
-              </span>
-              <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
-                {stats.rejected} outside · {stats.lowAccuracy} weak GPS
-              </span>
-            </>
-          )}
-        </div>
+        <KpiCard
+          label="Flagged attempts"
+          loading={recordsLoading}
+          value={stats.flagged}
+          tone={stats.flagged > 0 ? "danger" : "default"}
+          subtitle={`${stats.rejected} outside · ${stats.lowAccuracy} weak GPS`}
+        />
 
-        {/* Avg distance & channel split */}
-        <div className="rounded-lg bg-card border border-border/80 shadow-xs px-4 py-3.5 flex flex-col gap-1">
-          <span className="text-[10px] font-mono uppercase tracking-[0.06em] text-muted-foreground">
-            Avg. distance
-          </span>
-          {recordsLoading ? (
-            <>
-              <Skeleton className="h-7 w-20 mt-0.5" />
-              <Skeleton className="h-3.5 w-28" />
-            </>
-          ) : (
-            <>
-              <span className="text-xl sm:text-2xl font-semibold font-mono tabular-nums text-foreground leading-tight">
-                {stats.total > 0 ? formatDistance(stats.avgDistance) : "—"}
-              </span>
-              <span className="text-[11px] font-mono tabular-nums text-muted-foreground truncate">
-                {stats.gps} GPS · {stats.qr} QR
-                {stats.simulated > 0 ? ` · ${stats.simulated} sim` : ""}
-              </span>
-            </>
-          )}
-        </div>
-      </section>
+        <KpiCard
+          label="Avg. distance"
+          loading={recordsLoading}
+          value={stats.total > 0 ? formatDistance(stats.avgDistance) : "—"}
+          subtitle={
+            `${stats.gps} GPS · ${stats.qr} QR` +
+            (stats.simulated > 0 ? ` · ${stats.simulated} sim` : "")
+          }
+        />
+      </KpiGrid>
 
       {/* Filters toolbar */}
       <div className="rounded-lg border border-border/80 bg-card shadow-xs flex flex-col overflow-hidden">
@@ -1100,7 +1028,7 @@ export function HistoryView() {
                         </span>
                       </div>
 
-                      {/* Row 3: Proximity meter + Status badge + Chevron */}
+                      {/* Row 3: Proximity meter + Status badge */}
                       <div className="flex items-center justify-between gap-3 pt-0.5">
                         <div className="flex-1 min-w-0 flex flex-col gap-1">
                           <div className="flex items-baseline justify-between gap-2 font-mono text-[10px] tabular-nums text-muted-foreground">
@@ -1117,12 +1045,8 @@ export function HistoryView() {
                             status={rec.status}
                           />
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center shrink-0">
                           <VerificationBadge status={rec.status} />
-                          <ChevronRight
-                            className="size-4 text-muted-foreground/70"
-                            aria-hidden
-                          />
                         </div>
                       </div>
                     </button>
