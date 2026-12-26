@@ -74,7 +74,7 @@ export default function RootLayout({
         >
           <TopLoader />
           <QueryProvider>
-            <Suspense fallback={<div className="min-h-screen bg-background" />}>
+            <Suspense fallback={<div className="min-h-dvh bg-background" />}>
               <AppShell>{children}</AppShell>
             </Suspense>
             <PwaRegister />

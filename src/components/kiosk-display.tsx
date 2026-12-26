@@ -215,7 +215,7 @@ export function KioskDisplay({
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
+    <div className="min-h-dvh bg-background text-foreground flex flex-col">
       {error && (
         <div
           role="alert"
@@ -231,7 +231,7 @@ export function KioskDisplay({
         </div>
       )}
       {/* Top kiosk header */}
-      <header className="h-16 px-6 border-b border-border bg-card flex items-center justify-between gap-4">
+      <header className="min-h-16 pt-[env(safe-area-inset-top)] px-4 sm:px-6 border-b border-border bg-card flex items-center justify-between gap-2 sm:gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <div className="size-8 bg-foreground text-background flex items-center justify-center shrink-0">
             <Crosshair className="size-4" />
@@ -251,8 +251,8 @@ export function KioskDisplay({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <time className="font-mono text-lg font-medium tabular-nums">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <time className="font-mono text-sm sm:text-lg font-medium tabular-nums">
             {clockText || "--:--:--"}
           </time>
           <Button

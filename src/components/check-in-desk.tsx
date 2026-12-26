@@ -336,10 +336,10 @@ export function CheckInDesk() {
       {/* Top quiet KPI strip — each card loads and resolves independently */}
       <section
         aria-label="Daily attendance summary"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-border border border-border"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
       >
         {/* KPI 1: Your status */}
-        <div className="px-4 py-3.5 bg-card">
+        <div className="px-4 py-3.5 rounded-lg bg-card border border-border/80 shadow-xs">
           <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
             Your status
           </p>
@@ -382,7 +382,7 @@ export function CheckInDesk() {
         </div>
 
         {/* KPI 2: Team in office */}
-        <div className="px-4 py-3.5 bg-card">
+        <div className="px-4 py-3.5 rounded-lg bg-card border border-border/80 shadow-xs">
           <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
             Team in office
           </p>
@@ -417,7 +417,7 @@ export function CheckInDesk() {
         </div>
 
         {/* KPI 3: Weekly hours */}
-        <div className="px-4 py-3.5 bg-card">
+        <div className="px-4 py-3.5 rounded-lg bg-card border border-border/80 shadow-xs">
           <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
             Weekly hours
           </p>
@@ -449,7 +449,7 @@ export function CheckInDesk() {
         </div>
 
         {/* KPI 4: Geofence pass rate */}
-        <div className="px-4 py-3.5 bg-card">
+        <div className="px-4 py-3.5 rounded-lg bg-card border border-border/80 shadow-xs">
           <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground mb-1">
             Geofence pass rate
           </p>
@@ -484,10 +484,10 @@ export function CheckInDesk() {
       </section>
 
       {/* Main two-column operational desk */}
-      <div className="grid lg:grid-cols-12 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* LEFT COLUMN: Action & location validation controls */}
-        <div className="lg:col-span-6 flex flex-col gap-4">
-          <section className="border border-border bg-card h-full flex flex-col">
+        <div className="min-w-0 lg:col-span-6 flex flex-col gap-4">
+          <section className="rounded-lg border border-border/80 bg-card shadow-xs h-full flex flex-col min-w-0 overflow-hidden">
             <div className="px-5 py-4 border-b border-border flex items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-muted-foreground">
@@ -526,7 +526,7 @@ export function CheckInDesk() {
                     htmlFor="office-select"
                     className="text-xs font-medium text-foreground"
                   >
-                    1. Assigned location
+                    Office location
                   </label>
                   <Link
                     href="/offices"
@@ -555,7 +555,7 @@ export function CheckInDesk() {
                   </div>
                 ) : (
                   <>
-                  <div className="relative">
+                  <div className="relative min-w-0">
                     <MapPin className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
                     <Select
                       items={offices.map((office) => ({
@@ -598,7 +598,7 @@ export function CheckInDesk() {
               <div className="flex flex-col gap-2.5 pt-4 border-t border-border">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-foreground">
-                    2. Verify your location
+                    Location check
                   </span>
                   <Button
                     type="button"
@@ -612,13 +612,9 @@ export function CheckInDesk() {
                   </Button>
                 </div>
 
-                <p className="text-xs text-muted-foreground leading-relaxed flex items-start gap-2">
-                  <ShieldCheck className="size-3.5 text-primary shrink-0 mt-0.5" />
-                  <span>
-                    We request a one-time GPS read only when you click verify to
-                    confirm you are inside the selected office boundary. Location is
-                    never tracked in the background.
-                  </span>
+                <p className="text-xs text-muted-foreground leading-relaxed flex items-center gap-1.5">
+                  <ShieldCheck className="size-3.5 text-primary shrink-0" />
+                  <span>One-time GPS check — never tracked in the background.</span>
                 </p>
 
                 <div className="flex flex-wrap gap-2">
@@ -786,7 +782,7 @@ export function CheckInDesk() {
                       : "default"
                   }
                   className={cn(
-                    "w-full h-10 text-[13px] font-medium disabled:opacity-50 disabled:cursor-not-allowed disabled:select-none",
+                    "w-full min-h-10 h-auto py-2.5 px-4 text-[13px] font-medium whitespace-normal text-center leading-snug disabled:opacity-50 disabled:cursor-not-allowed disabled:select-none",
                     validation?.status === "rejected" &&
                       "border-red-200 text-red-700 disabled:opacity-55 dark:border-red-800/70 dark:bg-red-950/25 dark:text-red-300 dark:disabled:opacity-55",
                     validation?.status === "low_accuracy" &&
@@ -840,7 +836,7 @@ export function CheckInDesk() {
         </div>
 
         {/* RIGHT COLUMN: Geofence radar — loads independently with offices */}
-        <div className="lg:col-span-6 flex flex-col gap-6">
+        <div className="min-w-0 lg:col-span-6 flex flex-col gap-6">
           {officesRes.isPending ? (
             <div
               aria-busy="true"
@@ -870,7 +866,7 @@ export function CheckInDesk() {
       </div>
 
       {/* Full-width recent activity ledger — loads independently */}
-      <section className="w-full border border-border bg-card">
+      <section className="w-full rounded-lg border border-border/80 bg-card shadow-xs overflow-hidden">
         <div className="px-4 py-3 border-b border-border flex items-center justify-between">
           <h3 className="text-xs font-mono uppercase tracking-[0.06em] text-muted-foreground">
             Recent check-in activity

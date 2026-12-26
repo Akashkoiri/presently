@@ -178,7 +178,7 @@ export function AnalyticsView() {
           return (
             <div
               key={kpi.label}
-              className="border border-border bg-card p-4 flex flex-col gap-1.5"
+              className="rounded-lg border border-border/80 bg-card shadow-xs p-4 flex flex-col gap-1.5"
             >
               <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
                 <span className="truncate">{kpi.label}</span>
@@ -187,7 +187,7 @@ export function AnalyticsView() {
               {kpi.value === null ? (
                 <Skeleton className="h-7 w-24 mt-1" />
               ) : (
-                <p className="text-xl font-semibold font-mono tabular-nums tracking-tight text-foreground truncate">
+                <p className="text-lg sm:text-xl font-semibold font-mono tabular-nums tracking-tight text-foreground truncate">
                   {kpi.value}
                 </p>
               )}
@@ -246,7 +246,7 @@ export function AnalyticsView() {
 
       {/* Daily trend + weekday occupancy */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 border border-border bg-card p-5 flex flex-col gap-4">
+        <section className="lg:col-span-2 rounded-lg border border-border/80 bg-card shadow-xs p-5 flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold">Daily Attendance Trend</h3>
@@ -301,7 +301,7 @@ export function AnalyticsView() {
           )}
         </section>
 
-        <section className="border border-border bg-card p-5 flex flex-col gap-4">
+        <section className="rounded-lg border border-border/80 bg-card shadow-xs p-5 flex flex-col gap-4">
           <div>
             <h3 className="text-sm font-semibold">Occupancy by Weekday</h3>
             <p className="text-xs text-muted-foreground">
@@ -343,40 +343,40 @@ export function AnalyticsView() {
 
       {/* Office Utilization + Channel Mix + Departments */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 border border-border bg-card overflow-hidden">
+        <section className="lg:col-span-2 rounded-lg border border-border/80 bg-card shadow-xs overflow-hidden">
           <div className="p-4 border-b border-border">
             <h3 className="text-sm font-semibold">Office Utilization</h3>
             <p className="text-xs text-muted-foreground">
               Activity and average check-in distance per configured office
             </p>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="bg-muted/40 border-b border-border font-mono uppercase text-[10px] text-muted-foreground">
+          <div className="responsive-table-region">
+            <table className="responsive-table">
+              <thead>
                 <tr>
-                  <th className="text-left px-4 py-2.5 font-medium">Office</th>
-                  <th className="text-right px-4 py-2.5 font-medium">Active now</th>
-                  <th className="text-right px-4 py-2.5 font-medium">Unique staff</th>
-                  <th className="text-right px-4 py-2.5 font-medium">Checks</th>
-                  <th className="text-right px-4 py-2.5 font-medium">Avg distance</th>
+                  <th scope="col">Office</th>
+                  <th scope="col" className="text-right">Active now</th>
+                  <th scope="col" className="text-right">Unique staff</th>
+                  <th scope="col" className="text-right">Checks</th>
+                  <th scope="col" className="text-right">Avg distance</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody>
                 {(data?.officeUtilization ?? []).map((o) => (
-                  <tr key={o.officeId} className="hover:bg-muted/20">
-                    <td className="px-4 py-3 font-medium text-foreground">
+                  <tr key={o.officeId}>
+                    <th scope="row" className="font-medium text-foreground">
                       {o.officeName}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums">
+                    </th>
+                    <td data-label="Active now" className="sm:text-right font-mono tabular-nums">
                       {o.activeNow}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums">
+                    <td data-label="Unique staff" className="sm:text-right font-mono tabular-nums">
                       {o.uniqueEmployees}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums">
+                    <td data-label="Checks" className="sm:text-right font-mono tabular-nums">
                       {o.totalChecks}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-muted-foreground">
+                    <td data-label="Avg distance" className="sm:text-right font-mono tabular-nums text-muted-foreground">
                       {o.avgDistanceMeters} m / {o.radiusMeters} m
                     </td>
                   </tr>
@@ -386,7 +386,7 @@ export function AnalyticsView() {
           </div>
         </section>
 
-        <section className="border border-border bg-card p-5 flex flex-col gap-4">
+        <section className="rounded-lg border border-border/80 bg-card shadow-xs p-5 flex flex-col gap-4">
           <div>
             <h3 className="text-sm font-semibold">Check-in Channels</h3>
             <p className="text-xs text-muted-foreground">

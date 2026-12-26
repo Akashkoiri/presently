@@ -229,8 +229,8 @@ export function TeamView() {
       )}
 
       {/* Status summary strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 border border-border bg-card divide-y sm:divide-y-0 sm:divide-x divide-border">
-        <div className="px-4 py-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
           <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
             In office
           </span>
@@ -242,7 +242,7 @@ export function TeamView() {
             </span>
           )}
         </div>
-        <div className="px-4 py-3">
+        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
           <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
             Checked out
           </span>
@@ -254,7 +254,7 @@ export function TeamView() {
             </span>
           )}
         </div>
-        <div className="px-4 py-3">
+        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
           <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
             Pending
           </span>
@@ -269,7 +269,7 @@ export function TeamView() {
       </div>
 
       {/* Toolbar */}
-      <div className="border border-border bg-card p-3 flex flex-col sm:flex-row gap-2.5">
+      <div className="rounded-lg border border-border/80 bg-card shadow-xs p-3 flex flex-col sm:flex-row gap-2.5">
         <div className="relative flex-1">
           <Search className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
           <Input
@@ -306,7 +306,7 @@ export function TeamView() {
       </div>
 
       {/* Team table */}
-      <div className="border border-border bg-card">
+      <div className="rounded-lg border border-border/80 bg-card shadow-xs overflow-hidden">
         <div
           tabIndex={0}
           role="region"

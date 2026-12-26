@@ -377,7 +377,7 @@ export function OfficesView() {
             return (
               <article
                 key={office.id}
-                className="border border-border bg-card flex flex-col"
+                className="rounded-lg border border-border/80 bg-card shadow-xs flex flex-col overflow-hidden"
               >
                 <div className="p-4 flex gap-4 items-start flex-1">
                   <GeofenceRadar
@@ -411,8 +411,8 @@ export function OfficesView() {
                   </div>
                 </div>
 
-                <div className="border-t border-border px-4 py-2.5 bg-muted/25 flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums text-muted-foreground">
+                <div className="border-t border-border px-4 py-2.5 bg-muted/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-muted-foreground min-w-0">
                     <span>
                       <strong className="text-foreground font-medium">
                         {office.radiusMeters}m
@@ -776,7 +776,7 @@ export function OfficesView() {
         className="w-[calc(100%-1.5rem)] max-w-6xl h-[min(88dvh,860px)]"
       >
         <div className="h-full flex flex-col">
-          <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-3 bg-muted/40 shrink-0">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-border flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 bg-muted/40 shrink-0">
             <div className="min-w-0">
               <h2
                 id="expanded-map-dialog-title"

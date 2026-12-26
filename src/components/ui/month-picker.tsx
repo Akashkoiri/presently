@@ -79,7 +79,7 @@ export function MonthPicker({
   return (
     <div
       className={cn(
-        "inline-flex items-center h-9 border border-border bg-card select-none",
+        "inline-flex items-center h-9 rounded-md border border-border bg-card select-none overflow-hidden",
         className
       )}
     >
@@ -108,11 +108,12 @@ export function MonthPicker({
             side="bottom"
             align="center"
             sideOffset={6}
+            collisionPadding={8}
             className="isolate z-50 outline-none"
           >
             <PopoverPrimitive.Popup
               data-slot="month-picker-popover"
-              className="w-[268px] border border-border bg-popover text-popover-foreground shadow-lg outline-none origin-(--transform-origin) duration-120 data-[side=bottom]:slide-in-from-top-1.5 data-[side=top]:slide-in-from-bottom-1.5 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+              className="w-[268px] rounded-lg border border-border bg-popover text-popover-foreground shadow-lg outline-none overflow-hidden origin-(--transform-origin) duration-120 data-[side=bottom]:slide-in-from-top-1.5 data-[side=top]:slide-in-from-bottom-1.5 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
             >
               {/* Year header */}
               <div className="flex items-center justify-between px-2 py-2 border-b border-border bg-muted/40">
@@ -159,7 +160,7 @@ export function MonthPicker({
                       aria-label={`${formatMonthLabel(key)}${isTodayMonth ? " (current month)" : ""}`}
                       onClick={() => handleSelectMonth(monthIndex)}
                       className={cn(
-                        "h-9 text-xs font-mono transition-colors border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                        "h-9 rounded-md text-xs font-mono transition-colors border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
                         isSelected
                           ? "bg-primary text-primary-foreground border-primary font-semibold"
                           : isTodayMonth

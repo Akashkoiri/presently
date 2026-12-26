@@ -175,15 +175,15 @@ export function GeofenceRadar({
   };
 
   return (
-    <div className="border border-border bg-card flex flex-col h-full">
+    <div className="rounded-lg border border-border/80 bg-card shadow-xs flex flex-col h-full min-w-0 overflow-hidden">
       {/* Instrument header */}
-      <div className="px-4 py-2 border-b border-border flex items-center justify-between gap-2 bg-muted/40">
+      <div className="px-4 py-2 border-b border-border flex items-center justify-between gap-2 bg-muted/40 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground truncate">
             {viewMode === "map" ? "Geofence map" : "Geofence plot"}
           </span>
           {office && (
-            <span className="font-mono text-[11px] text-foreground border border-border bg-card px-1.5 py-0.5">
+            <span className="font-mono text-[11px] text-foreground border border-border bg-card px-1.5 py-0.5 shrink-0">
               {office.code}
             </span>
           )}
@@ -450,22 +450,22 @@ export function GeofenceRadar({
       )}
 
       {/* Coordinate telemetry footer */}
-      <div className="grid grid-cols-2 divide-x divide-border border-t border-border bg-muted/20 text-[11px] font-mono">
-        <div className="px-3.5 py-2.5">
+      <div className="grid grid-cols-2 divide-x divide-border border-t border-border bg-muted/20 text-[11px] font-mono min-w-0">
+        <div className="px-3.5 py-2.5 min-w-0">
           <span className="block text-[10px] uppercase tracking-wider text-muted-foreground mb-0.5">
             Office origin
           </span>
-          <span className="text-foreground tabular-nums">
+          <span className="block text-foreground tabular-nums truncate">
             {office
               ? `${formatCoord(office.lat, "lat")}, ${formatCoord(office.lng, "lng")}`
               : "—"}
           </span>
         </div>
-        <div className="px-3.5 py-2.5">
+        <div className="px-3.5 py-2.5 min-w-0">
           <span className="block text-[10px] uppercase tracking-wider text-muted-foreground mb-0.5">
             Your fix
           </span>
-          <span className="text-foreground tabular-nums">
+          <span className="block text-foreground tabular-nums truncate">
             {point
               ? `${formatCoord(point.lat, "lat")}, ${formatCoord(point.lng, "lng")}`
               : "Not captured"}

@@ -121,18 +121,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         : "Signed in";
 
   return (
-    <div className="min-h-screen flex bg-background">
+    <div className="min-h-dvh flex bg-background">
       {/* Desktop sidebar rail */}
       <aside className="hidden md:flex md:w-56 lg:w-60 shrink-0 flex-col border-r border-border bg-sidebar sticky top-0 h-screen">
-        <div className="h-14 px-4 flex items-center gap-2.5 border-b border-border">
-          <div className="size-6 bg-foreground text-background flex items-center justify-center shrink-0">
+        <div className="h-14 px-4 flex items-center gap-2.5 border-b border-border/70">
+          <div className="size-7 rounded-md bg-foreground text-background flex items-center justify-center shrink-0">
             <Crosshair className="size-3.5" strokeWidth={2} />
           </div>
           <div className="flex flex-col leading-none">
             <span className="text-sm font-semibold tracking-tight text-foreground">
               Presently
             </span>
-            <span className="text-[10px] font-mono uppercase tracking-[0.08em] text-muted-foreground mt-0.5">
+            <span className="text-[10px] font-medium text-muted-foreground mt-0.5">
               Geofence Ops
             </span>
           </div>
@@ -140,11 +140,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <nav
           aria-label="Primary navigation"
-          className="flex-1 px-2.5 py-4 flex flex-col gap-0.5"
+          className="flex-1 px-2.5 py-3 flex flex-col gap-0.5"
         >
-          <p className="px-2.5 pb-2 text-[10px] font-mono uppercase tracking-[0.1em] text-muted-foreground">
-            Workspace
-          </p>
           {visibleNav.map((item) => {
             const active = isRouteActive(item.href);
             const Icon = item.icon;
@@ -153,10 +150,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-2.5 px-2.5 h-9 text-[13px] font-medium transition-colors border-l-2",
+                  "flex items-center gap-2.5 px-3 h-9 rounded-md text-[13px] font-medium transition-colors",
                   active
-                    ? "bg-card text-foreground border-l-primary border-y border-r border-y-border border-r-border"
-                    : "text-muted-foreground border-l-transparent hover:text-foreground hover:bg-sidebar-accent/70"
+                    ? "bg-card text-foreground shadow-xs ring-1 ring-border/70"
+                    : "text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/70"
                 )}
                 aria-current={active ? "page" : undefined}
               >
@@ -201,11 +198,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         />
         <aside
           data-open={mobileOpen}
-          className="mobile-drawer-panel relative z-10 w-64 max-w-[80vw] bg-sidebar border-r border-border h-full flex flex-col"
+          className="mobile-drawer-panel relative z-10 w-64 max-w-[80vw] bg-sidebar border-r border-border h-full flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
         >
-          <div className="h-14 px-4 flex items-center justify-between border-b border-border">
+          <div className="h-14 px-4 flex items-center justify-between border-b border-border/70">
             <div className="flex items-center gap-2.5">
-              <div className="size-6 bg-foreground text-background flex items-center justify-center">
+              <div className="size-7 rounded-md bg-foreground text-background flex items-center justify-center">
                 <Crosshair className="size-3.5" strokeWidth={2} />
               </div>
               <span className="text-sm font-semibold tracking-tight">
@@ -233,10 +230,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
                   className={cn(
-                    "flex items-center gap-2.5 px-3 h-10 text-sm font-medium border-l-2",
+                    "flex items-center gap-2.5 px-3 h-10 rounded-md text-sm font-medium transition-colors",
                     active
-                      ? "bg-card text-foreground border-l-primary border-y border-r border-y-border border-r-border"
-                      : "text-muted-foreground border-l-transparent"
+                      ? "bg-card text-foreground shadow-xs ring-1 ring-border/70"
+                      : "text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/60"
                   )}
                   aria-current={active ? "page" : undefined}
                 >
@@ -259,7 +256,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main workspace column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-14 border-b border-border bg-card/85 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <header className="min-h-14 pt-[env(safe-area-inset-top)] border-b border-border bg-card/85 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <Button
               type="button"
@@ -274,9 +271,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Menu className="size-4" />
             </Button>
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-xs font-mono text-muted-foreground hidden sm:inline">
-                presently /
-              </span>
               <h1 className="text-sm font-semibold tracking-tight text-foreground truncate">
                 {currentNav.label}
               </h1>
@@ -367,7 +361,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {active && (
                   <span
                     aria-hidden
-                    className="absolute top-0 inset-x-3 h-[2px] bg-primary"
+                    className="absolute top-0 inset-x-4 h-[2px] rounded-full bg-primary"
                   />
                 )}
                 <Icon className="size-4" strokeWidth={active ? 2.2 : 1.75} />

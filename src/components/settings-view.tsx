@@ -436,7 +436,7 @@ export function SettingsView() {
       </div>
 
       {/* Workspaces Switcher & Creation */}
-      <section className="border border-border bg-card p-5 flex flex-col gap-4">
+      <section className="rounded-lg border border-border/80 bg-card shadow-xs p-5 flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <Building2 className="size-4 text-primary" />
           <h3 className="text-sm font-semibold">Organizations</h3>
@@ -512,7 +512,7 @@ export function SettingsView() {
       {isPm && (
         <>
           {/* Org Policy & Schedule */}
-          <section className="border border-border bg-card p-5 flex flex-col gap-4">
+          <section className="rounded-lg border border-border/80 bg-card shadow-xs p-5 flex flex-col gap-4">
             <h3 className="text-sm font-semibold">Workspace Policy &amp; Schedule</h3>
             <form onSubmit={handleSaveOrg} className="flex flex-col gap-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -641,7 +641,7 @@ export function SettingsView() {
           </section>
 
           {/* Invite Team Member */}
-          <section className="border border-border bg-card p-5 flex flex-col gap-4">
+          <section className="rounded-lg border border-border/80 bg-card shadow-xs p-5 flex flex-col gap-4">
             <div className="flex items-center gap-2">
               <UserPlus className="size-4 text-primary" />
               <h3 className="text-sm font-semibold">Invite Team Member</h3>
@@ -706,7 +706,7 @@ export function SettingsView() {
           </section>
 
           {/* Feature Flags */}
-          <section className="border border-border bg-card p-5 flex flex-col gap-4">
+          <section className="rounded-lg border border-border/80 bg-card shadow-xs p-5 flex flex-col gap-4">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
                 <Flag className="size-4 text-primary" />
@@ -793,7 +793,7 @@ export function SettingsView() {
 
           {/* Payroll-Ready Exports */}
           {payrollExportEnabled && (
-          <section className="border border-border bg-card p-5 flex flex-col gap-4">
+          <section className="rounded-lg border border-border/80 bg-card shadow-xs p-5 flex flex-col gap-4">
             <div className="flex items-center justify-between flex-wrap gap-3">
               <div>
                 <h3 className="text-sm font-semibold">Payroll-Ready Exports</h3>
@@ -802,11 +802,11 @@ export function SettingsView() {
                   overtime, absent days, and check-in method counts.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <MonthPicker value={payrollMonth} onChange={setPayrollMonth} />
                 <a
                   href={payrollCsvHref}
-                  className="inline-flex h-9 items-center gap-1.5 bg-foreground text-background px-3.5 text-xs font-medium hover:opacity-90 transition-opacity"
+                  className="inline-flex h-9 items-center gap-1.5 bg-foreground text-background px-3.5 text-xs font-medium hover:opacity-90 transition-opacity whitespace-nowrap"
                 >
                   <Download className="size-3.5" />
                   Export CSV
@@ -818,7 +818,7 @@ export function SettingsView() {
 
           {/* Outbound Webhooks */}
           {webhooksEnabled && (
-          <section className="border border-border bg-card p-5 flex flex-col gap-4">
+          <section className="rounded-lg border border-border/80 bg-card shadow-xs p-5 flex flex-col gap-4">
             <div className="flex items-center gap-2">
               <Webhook className="size-4 text-primary" />
               <div>
@@ -883,7 +883,7 @@ export function SettingsView() {
             </form>
 
             {newSecret && (
-              <div className="border border-primary/40 bg-primary/5 p-3 flex items-center justify-between gap-3">
+              <div className="border border-primary/40 bg-primary/5 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[11px] font-mono uppercase text-primary font-semibold">
                     Signing secret (copy now — shown once)
@@ -896,6 +896,7 @@ export function SettingsView() {
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="self-start sm:self-auto shrink-0"
                   onClick={() => {
                     navigator.clipboard
                       .writeText(newSecret)

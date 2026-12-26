@@ -33,7 +33,7 @@ export function VerificationBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium border whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium border whitespace-nowrap",
         styles[status],
         className
       )}
@@ -41,7 +41,7 @@ export function VerificationBadge({
       {status === "verified" ? (
         <CheckCheck className="size-3 shrink-0" strokeWidth={2.25} aria-hidden />
       ) : (
-        <span className={cn("size-1.5 shrink-0", dots[status])} aria-hidden />
+        <span className={cn("size-1.5 rounded-full shrink-0", dots[status])} aria-hidden />
       )}
       {labels[status]}
     </span>
@@ -79,11 +79,11 @@ export function MemberStatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium border whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium border whitespace-nowrap",
         config.cls
       )}
     >
-      <span className={cn("size-1.5 shrink-0", config.dot)} aria-hidden />
+      <span className={cn("size-1.5 rounded-full shrink-0", config.dot)} aria-hidden />
       {config.label}
     </span>
   );

@@ -93,7 +93,7 @@ export function PwaRegister() {
     return (
       <div
         role="status"
-        className="fixed bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-foreground text-background px-3.5 py-2 text-xs font-medium border border-border shadow-lg"
+        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 max-w-[calc(100vw-2rem)] bg-foreground text-background px-3.5 py-2 text-xs font-medium border border-border shadow-lg"
       >
         <WifiOff className="size-3.5 shrink-0" />
         <span>Offline mode — reconnect to verify check-ins</span>
@@ -105,14 +105,14 @@ export function PwaRegister() {
     return (
       <div
         role="status"
-        className="fixed bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 bg-card text-foreground px-3.5 py-2 text-xs font-medium border border-border shadow-lg"
+        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 max-w-[calc(100vw-2rem)] bg-card text-foreground px-3.5 py-2 text-xs font-medium border border-border shadow-lg"
       >
-        <span>A new version of Presently is available</span>
+        <span className="truncate">A new version of Presently is available</span>
         <Button
           type="button"
           size="sm"
           onClick={() => window.location.reload()}
-          className="h-6 px-2 text-[11px] gap-1"
+          className="h-6 px-2 text-[11px] gap-1 shrink-0"
         >
           <RefreshCw className="size-3" />
           Reload

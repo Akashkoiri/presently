@@ -108,8 +108,8 @@ export function LoginForm({
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-background px-4 py-12">
-      <div className="w-full max-w-sm border border-border bg-card">
+    <div className="min-h-dvh flex flex-col items-center justify-center bg-background px-4 py-12">
+      <div className="w-full max-w-sm rounded-xl border border-border/80 bg-card shadow-sm overflow-hidden">
         <div className="px-6 py-5 border-b border-border flex items-center gap-3">
           <div className="size-8 bg-foreground text-background flex items-center justify-center shrink-0">
             <Crosshair className="size-4" strokeWidth={2} />

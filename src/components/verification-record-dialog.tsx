@@ -28,7 +28,6 @@ import type { AttendanceRecord, AttendanceSource, VerificationStatus } from "@/l
 const STATUS_META: Record<
   VerificationStatus,
   {
-    accentBar: string;
     headerTint: string;
     callout: string;
     meterFill: string;
@@ -37,7 +36,6 @@ const STATUS_META: Record<
   }
 > = {
   verified: {
-    accentBar: "bg-emerald-500",
     headerTint: "bg-emerald-500/[0.045] dark:bg-emerald-500/[0.06]",
     callout:
       "border-l-emerald-500 bg-emerald-500/[0.05] dark:bg-emerald-500/[0.07]",
@@ -46,7 +44,6 @@ const STATUS_META: Record<
     Icon: ShieldCheck,
   },
   rejected: {
-    accentBar: "bg-red-500",
     headerTint: "bg-red-500/[0.045] dark:bg-red-500/[0.06]",
     callout: "border-l-red-500 bg-red-500/[0.05] dark:bg-red-500/[0.07]",
     meterFill: "bg-red-500",
@@ -54,7 +51,6 @@ const STATUS_META: Record<
     Icon: ShieldAlert,
   },
   low_accuracy: {
-    accentBar: "bg-amber-500",
     headerTint: "bg-amber-500/[0.045] dark:bg-amber-500/[0.06]",
     callout:
       "border-l-amber-500 bg-amber-500/[0.05] dark:bg-amber-500/[0.07]",
@@ -133,7 +129,7 @@ export function VerificationRecordDialog({
         setCopied(false);
         if (dialogRef.current) dialogRef.current.returnValue = "";
       }}
-      className="w-[calc(100%-2rem)] max-w-[460px] overflow-hidden"
+      className="w-[calc(100%-2rem)] max-w-[460px] max-h-[calc(100dvh-2rem)] overflow-y-auto overflow-x-hidden"
     >
       {record &&
         (() => {
@@ -153,9 +149,6 @@ export function VerificationRecordDialog({
 
           return (
             <div className="flex flex-col">
-              {/* Top status accent hairline */}
-              <div className={cn("h-0.5 w-full", meta.accentBar)} aria-hidden />
-
               {/* Header */}
               <div
                 className={cn(

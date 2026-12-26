@@ -266,7 +266,7 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
       </div>
 
       {/* Member header & period selector */}
-      <div className="border border-border bg-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <div className="rounded-lg border border-border/80 bg-card shadow-xs p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="flex items-start sm:items-center gap-4 min-w-0">
           {loading ? (
             <Skeleton className="size-12 shrink-0" />
@@ -363,8 +363,8 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
       )}
 
       {/* KPI summary strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border border-border bg-card divide-y lg:divide-y-0 lg:divide-x divide-border">
-        <div className="px-4 py-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
           <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
             Days present
           </span>
@@ -384,7 +384,7 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
           )}
         </div>
 
-        <div className="px-4 py-3.5">
+        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
           <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
             Total hours
           </span>
@@ -404,7 +404,7 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
           )}
         </div>
 
-        <div className="px-4 py-3.5">
+        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
           <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
             Check events
           </span>
@@ -422,7 +422,7 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
           )}
         </div>
 
-        <div className="px-4 py-3.5">
+        <div className="rounded-lg border border-border/80 bg-card shadow-xs px-4 py-3.5">
           <span className="block text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
             Avg. check-in
           </span>
@@ -445,7 +445,7 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
       {viewMode === "month" && (
         <section
           aria-labelledby="calendar-heading"
-          className="border border-border bg-card"
+          className="rounded-lg border border-border/80 bg-card shadow-xs overflow-hidden"
         >
           <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2 bg-muted/30">
             <div>
@@ -482,25 +482,25 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
             </div>
           </div>
 
-          <div className="p-3 sm:p-4">
-            <div className="grid grid-cols-7 gap-1.5 mb-1.5">
+          <div className="p-2 sm:p-4">
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
               {WEEKDAYS.map((wd) => (
                 <div
                   key={wd}
-                  className="text-center text-[10px] font-mono uppercase tracking-wider text-muted-foreground py-1"
+                  className="text-center text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-muted-foreground py-1"
                 >
                   {wd}
                 </div>
               ))}
             </div>
             {loading ? (
-              <div className="grid grid-cols-7 gap-1.5">
+              <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
                 {Array.from({ length: 35 }).map((_, idx) => (
-                  <Skeleton key={idx} className="h-14 w-full" />
+                  <Skeleton key={idx} className="h-12 sm:h-16 w-full" />
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-7 gap-1.5">
+              <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
                 {calendarCells.map((cell) => {
                   const summary = cell.inMonth
                     ? dailySummaries.get(cell.dateKey)
@@ -519,7 +519,7 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
                         )
                       }
                       className={[
-                        "h-14 sm:h-16 p-1.5 border text-left flex flex-col justify-between transition-colors",
+                        "h-12 sm:h-16 p-1 sm:p-1.5 border text-left flex flex-col justify-between transition-colors min-w-0",
                         !cell.inMonth
                           ? "bg-muted/20 border-border/40 text-muted-foreground/40 cursor-default"
                           : isPresent
@@ -542,7 +542,7 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
                       {isPresent && summary && (
                         <span
                           className={[
-                            "font-mono text-[10px] leading-tight truncate tabular-nums",
+                            "font-mono text-[9px] sm:text-[10px] leading-tight truncate tabular-nums",
                             isSelected
                               ? "text-emerald-50"
                               : "text-emerald-800 dark:text-emerald-300",
@@ -668,7 +668,7 @@ export function TeamMemberDetailView({ memberId }: { memberId: string }) {
       {/* Detailed Attendance Records Table */}
       <section
         aria-labelledby="records-heading"
-        className="border border-border bg-card"
+        className="rounded-lg border border-border/80 bg-card shadow-xs overflow-hidden"
       >
         <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2 bg-muted/30">
           <div>

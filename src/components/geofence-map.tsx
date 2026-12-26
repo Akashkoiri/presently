@@ -543,7 +543,7 @@ export function GeofenceMap({
   return (
     <div
       data-tile-provider="openfreemap"
-      className="relative flex-1 min-h-[340px] w-full isolate z-0 bg-muted/30"
+      className="relative flex-1 min-h-[340px] w-full min-w-0 overflow-hidden isolate z-0 bg-muted/30"
     >
       <div
         ref={containerRef}
