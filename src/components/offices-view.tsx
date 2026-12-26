@@ -507,8 +507,8 @@ export function OfficesView() {
         }}
         className="w-[calc(100%-1.5rem)] max-w-4xl max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
-        <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-muted/40 sticky top-0 z-10">
-          <div>
+        <div className="px-5 py-4 border-b border-border flex items-start sm:items-center justify-between gap-3 bg-muted sticky top-0 z-10">
+          <div className="min-w-0">
             <h1
               id="office-dialog-title"
               className="text-base font-semibold tracking-tight text-foreground"
@@ -525,7 +525,7 @@ export function OfficesView() {
             size="icon-sm"
             aria-label="Close dialog"
             onClick={() => dialogRef.current?.close()}
-            className="text-muted-foreground hover:text-foreground"
+            className="shrink-0 text-muted-foreground hover:text-foreground"
           >
             <X className="size-4" />
           </Button>
@@ -552,7 +552,7 @@ export function OfficesView() {
                   ) : (
                     <LocateFixed className="size-3.5" />
                   )}
-                  Use my current GPS
+                  Use my GPS
                 </Button>
               </div>
               {dialogOpen && !mapExpanded && (
@@ -776,28 +776,28 @@ export function OfficesView() {
         className="w-[calc(100%-1.5rem)] max-w-6xl h-[min(88dvh,860px)]"
       >
         <div className="h-full flex flex-col">
-          <div className="px-4 sm:px-5 py-3.5 border-b border-border flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 bg-muted/40 shrink-0">
-            <div className="min-w-0">
-              <h2
-                id="expanded-map-dialog-title"
-                className="text-base font-semibold tracking-tight text-foreground truncate"
-              >
-                {form.name.trim()
-                  ? `Set boundary · ${form.name.trim()}`
-                  : "Set office boundary"}
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Click the map to place the center, drag the black pin to move it, or drag the green edge handle to resize the radius.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-border flex items-start sm:items-center justify-between gap-3 bg-muted shrink-0">
+            <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="min-w-0">
+                <h2
+                  id="expanded-map-dialog-title"
+                  className="text-base font-semibold tracking-tight text-foreground truncate"
+                >
+                  {form.name.trim()
+                    ? `Set boundary · ${form.name.trim()}`
+                    : "Set office boundary"}
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Click the map to place the center, drag the black pin to move it, or drag the green edge handle to resize the radius.
+                </p>
+              </div>
               <Button
                 type="button"
                 variant="link"
                 size="xs"
                 onClick={fillFromGps}
                 disabled={locating}
-                className="text-primary px-2 py-1"
+                className="text-primary self-start sm:self-center shrink-0 px-0 sm:px-2 py-1"
               >
                 {locating ? (
                   <Loader2 className="size-3.5 animate-spin" />
@@ -806,17 +806,17 @@ export function OfficesView() {
                 )}
                 Use my GPS
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close expanded map"
-                onClick={closeExpandedMap}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-4" />
-              </Button>
             </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close expanded map"
+              onClick={closeExpandedMap}
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-4" />
+            </Button>
           </div>
 
           <div className="flex-1 min-h-0 p-3 flex flex-col">

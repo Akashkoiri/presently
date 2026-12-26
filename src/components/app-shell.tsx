@@ -336,40 +336,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main key={pathname} className="flex-1 min-w-0 pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0 page-enter">
+        <main key={pathname} className="flex-1 min-w-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0 page-enter">
           {children}
         </main>
 
-        {/* Mobile-first bottom navigation bar */}
-        <nav
-          aria-label="Mobile quick navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-card/90 backdrop-blur-md border-t border-border flex items-stretch justify-around px-1 pb-[env(safe-area-inset-bottom)]"
-        >
-          {visibleNav.slice(0, 5).map((item) => {
-            const active = isRouteActive(item.href);
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex-1 h-14 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors relative",
-                  active ? "text-primary" : "text-muted-foreground hover:text-foreground"
-                )}
-                aria-current={active ? "page" : undefined}
-              >
-                {active && (
-                  <span
-                    aria-hidden
-                    className="absolute top-0 inset-x-4 h-[2px] rounded-full bg-primary"
+        {/* Mobile-first floating bottom navigation dock */}
+        <div className="md:hidden fixed inset-x-0 bottom-0 z-30 pointer-events-none px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <nav
+            aria-label="Mobile quick navigation"
+            className="pointer-events-auto mx-auto max-w-md rounded-2xl border border-border/80 bg-card/85 backdrop-blur-xl p-1.5 shadow-[0_10px_30px_-8px_rgba(0,0,0,0.18)] dark:border-white/10 dark:bg-card/80 dark:shadow-[0_14px_38px_-6px_rgba(0,0,0,0.72)] ring-1 ring-black/[0.03] dark:ring-white/[0.04] flex items-center gap-1"
+          >
+            {visibleNav.slice(0, 5).map((item) => {
+              const active = isRouteActive(item.href);
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "group relative flex-1 min-w-0 h-[52px] rounded-xl flex flex-col items-center justify-center gap-1 px-1 transition-all duration-200 ease-out motion-reduce:transition-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+                    active
+                      ? "bg-primary/12 text-primary ring-1 ring-primary/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] dark:bg-primary/15 dark:ring-primary/30 forced-colors:border forced-colors:border-[Highlight]"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                  )}
+                  aria-current={active ? "page" : undefined}
+                >
+                  <Icon
+                    className={cn(
+                      "size-[18px] shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                      active ? "scale-105 text-primary" : "group-hover:scale-105"
+                    )}
+                    strokeWidth={active ? 2.2 : 1.75}
                   />
-                )}
-                <Icon className="size-4" strokeWidth={active ? 2.2 : 1.75} />
-                <span className="truncate">{item.shortLabel}</span>
-              </Link>
-            );
-          })}
-        </nav>
+                  <span
+                    className={cn(
+                      "text-[10.5px] leading-none tracking-[0.01em] truncate max-w-full",
+                      active ? "font-semibold text-primary" : "font-medium"
+                    )}
+                  >
+                    {item.shortLabel}
+                  </span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
       </div>
     </div>
   );
